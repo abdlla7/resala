@@ -1,267 +1,251 @@
 import 'package:animate_do/animate_do.dart';
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
+
+import '../blocs/auth/auth_bloc.dart';
 import '../constants/app_strings.dart';
 
+/// The app's entry screen, served at `/`.
+///
+/// Contains a full-bleed teacher photo (`images/welcome.jpg`), academy
+/// branding, and a single "دخول إلى المنصة" button that triggers the Google
+/// Sign-In flow.  Navigation after sign-in is handled entirely by the
+/// GoRouter redirect guard — no explicit pushes needed here.
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    // Determine screen height for layout
-    final size = MediaQuery.of(context).size;
+    return BlocConsumer<AuthBloc, AuthState>(
+      // Only show error snackbars; navigation is driven by the router guard.
+      listenWhen: (_, curr) => curr is AuthFailure,
+      listener: (context, state) {
+        if (state is AuthFailure) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(state.message),
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
+          );
+        }
+      },
+      builder: (context, state) {
+        final isLoading = state is AuthLoading;
 
-    return Scaffold(
-      body: Stack(
-        children: [
-          // Background Image with Gradient
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: size.height * 0.65, // Occupy top 60-65%
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Image.asset(
-                  'images/welcome.jpg',
-                  fit: BoxFit.cover,
-                ),
-                Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Theme.of(context).shadowColor.withValues(alpha: 0.38),
-                        Colors.transparent,
-                        Theme.of(context).shadowColor.withValues(
-                          alpha: 0.12,
-                        ), // Slight dim before the white card
-                      ],
-                    ),
+        return Scaffold(
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              // ── Teacher / academy photo ────────────────────────────────
+              Image.asset('images/welcome.jpg', fit: BoxFit.cover),
+
+              // ── Gradient overlay — light at top, dark at bottom ────────
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.black.withValues(alpha: 0.25),
+                      Colors.black.withValues(alpha: 0.72),
+                    ],
+                    stops: const [0.0, 1.0],
                   ),
                 ),
-              ],
-            ),
-          ),
+              ),
 
-          // Header / Logo
-          Positioned(
-            top: 50,
-            left: 0,
-            right: 0,
-            child: FadeInDown(
-              child: Row(
+              // ── Content ────────────────────────────────────────────────
+              SafeArea(
+                child: Column(
+                  children: [
+                    const Spacer(),
+
+                    // Academy name
+                    FadeInDown(
+                      child: Text(
+                        AppStrings.resala,
+                        style: GoogleFonts.lexend(
+                          fontSize: 36,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                          letterSpacing: 0.5,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Tagline
+                    FadeInDown(
+                      delay: const Duration(milliseconds: 140),
+                      child: Padding(
+                        padding:
+                            const EdgeInsets.symmetric(horizontal: 40),
+                        child: Text(
+                          AppStrings.welcomeSubtitle,
+                          style: GoogleFonts.notoSans(
+                            fontSize: 15,
+                            color: Colors.white.withValues(alpha: 0.85),
+                            height: 1.6,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+
+                    const Spacer(),
+
+                    // ── Sign-in button ─────────────────────────────────
+                    FadeInUp(
+                      delay: const Duration(milliseconds: 280),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+                        child: _GoogleSignInButton(
+                          isLoading: isLoading,
+                          onTap: isLoading
+                              ? null
+                              : () => context
+                                  .read<AuthBloc>()
+                                  .add(const GoogleSignInRequested()),
+                        ),
+                      ),
+                    ),
+
+                    // Terms notice
+                    FadeInUp(
+                      delay: const Duration(milliseconds: 360),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(32, 0, 32, 32),
+                        child: Text(
+                          'بتسجيل دخولك، أنت توافق على شروط الاستخدام وسياسة الخصوصية.',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.white.withValues(alpha: 0.55),
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Google Sign-In button
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _GoogleSignInButton extends StatelessWidget {
+  const _GoogleSignInButton({
+    required this.isLoading,
+    required this.onTap,
+  });
+
+  final bool isLoading;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      height: 56,
+      child: ElevatedButton(
+        onPressed: onTap,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: Colors.white,
+          foregroundColor: const Color(0xFF1F1F1F),
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+        child: isLoading
+            ? const SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.5,
+                  color: Color(0xFF4285F4),
+                ),
+              )
+            : Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.primary,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.volunteer_activism,
-                      color: Theme.of(context).colorScheme.onPrimary,
-                      size: 20,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
+                  _GoogleIcon(),
+                  const SizedBox(width: 12),
                   Text(
-                    AppStrings.volunteerHub,
-                    style: GoogleFonts.lexend(
-                      fontSize: 14,
+                    AppStrings.enterPlatform,
+                    style: const TextStyle(
+                      fontSize: 16,
                       fontWeight: FontWeight.w600,
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.surface.withValues(alpha: 0.9),
-                      letterSpacing: 1.0,
+                      color: Color(0xFF1F1F1F),
                     ),
                   ),
                 ],
               ),
-            ),
-          ),
-
-          // Bottom Content Card
-          Positioned(
-            bottom: 0,
-            left: 0,
-            right: 0,
-            child: Container(
-              decoration: BoxDecoration(
-                color: Theme.of(context).scaffoldBackgroundColor,
-                borderRadius: const BorderRadius.only(
-                  topLeft: Radius.circular(32),
-                  topRight: Radius.circular(32),
-                ),
-              ),
-              padding: const EdgeInsets.fromLTRB(24, 40, 24, 24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  FadeInUp(
-                    delay: const Duration(milliseconds: 200),
-                    child: Text(
-                      AppStrings.resala,
-                      style: GoogleFonts.lexend(
-                        fontSize: 32,
-                        fontWeight: FontWeight.bold,
-                        height: 1.1,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  FadeInUp(
-                    delay: const Duration(milliseconds: 300),
-                    child: Text(
-                      AppStrings.welcomeMessage,
-                      style: GoogleFonts.notoSans(
-                        fontSize: 16,
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.onSurface.withValues(alpha: 0.7),
-                        height: 1.5,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                  const SizedBox(height: 32),
-
-                  // Badges
-                  FadeInUp(
-                    delay: const Duration(milliseconds: 400),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        _buildBadge(context, Icons.school, AppStrings.expertTraining),
-                        const SizedBox(width: 16),
-                        _buildBadge(context, Icons.group, AppStrings.community),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 40),
-
-                  // Get Started Button
-                  FadeInUp(
-                    delay: const Duration(milliseconds: 500),
-                    child: SizedBox(
-                      width: double.infinity,
-                      height: 56,
-                      child: ElevatedButton(
-                        onPressed: () => context.push('/signup'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Theme.of(
-                            context,
-                          ).colorScheme.primary,
-                          foregroundColor: Theme.of(
-                            context,
-                          ).colorScheme.onPrimary,
-                          elevation: 4,
-                          shadowColor: Theme.of(
-                            context,
-                          ).colorScheme.primary.withValues(alpha: 0.4),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              AppStrings.getStarted,
-                              style: GoogleFonts.lexend(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            const Icon(Icons.arrow_forward),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Login Link
-                  FadeInUp(
-                    delay: const Duration(milliseconds: 600),
-                    child: GestureDetector(
-                      onTap: () => context.go('/login'),
-                      child: RichText(
-                        text: TextSpan(
-                          style: TextStyle(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurface.withValues(alpha: 0.6),
-                            fontSize: 12,
-                          ),
-                          children: [
-                            TextSpan(text: AppStrings.alreadyHaveAccount),
-                            TextSpan(
-                              text: AppStrings.logIn,
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.onSurface,
-                                fontWeight: FontWeight.bold,
-                                decoration: TextDecoration.underline,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16), // Bottom spacer
-                ],
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }
+}
 
-  Widget _buildBadge(BuildContext context, IconData icon, String label) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: isDark
-            ? Theme.of(context).scaffoldBackgroundColor
-            : Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: isDark
-              ? Theme.of(context).dividerColor
-              : Theme.of(context).dividerColor.withValues(alpha: 0.5),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Theme.of(context).shadowColor.withValues(alpha: 0.05),
-            blurRadius: 4,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Icon(icon, size: 18, color: Theme.of(context).colorScheme.primary),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.8),
-            ),
-          ),
-        ],
-      ),
+/// Minimal Google 'G' rendered with [CustomPaint] — no SVG asset required.
+class _GoogleIcon extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 22,
+      height: 22,
+      child: CustomPaint(painter: _GoogleIconPainter()),
     );
   }
+}
+
+class _GoogleIconPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double cx = size.width / 2;
+    final double cy = size.height / 2;
+    final double r = size.width / 2;
+    final double sw = size.width * 0.18;
+
+    canvas.drawArc(Rect.fromCircle(center: Offset(cx, cy), radius: r),
+        -0.52, 1.57, false,
+        Paint()
+          ..color = const Color(0xFFEA4335)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = sw);
+    canvas.drawArc(Rect.fromCircle(center: Offset(cx, cy), radius: r),
+        1.05, 1.57, false,
+        Paint()
+          ..color = const Color(0xFFFBBC05)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = sw);
+    canvas.drawArc(Rect.fromCircle(center: Offset(cx, cy), radius: r),
+        2.62, 1.00, false,
+        Paint()
+          ..color = const Color(0xFF34A853)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = sw);
+    canvas.drawArc(Rect.fromCircle(center: Offset(cx, cy), radius: r),
+        3.62, 1.10, false,
+        Paint()
+          ..color = const Color(0xFF4285F4)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = sw);
+    canvas.drawRect(
+      Rect.fromLTWH(
+          cx - 0.5, cy - size.height * 0.09, r + sw / 2, size.height * 0.18),
+      Paint()..color = const Color(0xFF4285F4),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../models/student_entity.dart';
 import '../models/user_entity.dart';
 
 /// Encapsulates all reads and writes to Firestore.
@@ -12,6 +13,8 @@ class FirestoreService {
 
   static const _colUsers = 'users';
   static const _colCodes = 'codes';
+  static const _colStudents = 'students';
+
 
   // ────────────────────────────────────────────────────────────────────────
   // Users
@@ -33,7 +36,7 @@ class FirestoreService {
     required String uid,
     required String fullName,
     required String studentPhone,
-    required String parentPhone,
+    String parentPhone = '',
     required String academicGrade,
     String? email,
   }) async {
@@ -49,6 +52,60 @@ class FirestoreService {
       'is_profile_complete': true,
       if (!existing.exists) 'created_at': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
+  }
+
+  // ────────────────────────────────────────────────────────────────────────
+  // Students  (linked-uid / sibling-disambiguation model)
+  // ────────────────────────────────────────────────────────────────────────
+
+  /// Returns the [StudentEntity] whose `linked_uids` array contains [uid],
+  /// or `null` when no such document exists.
+  ///
+  /// Used on every cold-start / sign-in to decide whether the user is already
+  /// registered (→ [Authenticated]) or needs profile completion.
+  Future<StudentEntity?> getUserByUid(String uid) async {
+    final snap = await _db
+        .collection(_colStudents)
+        .where('linked_uids', arrayContains: uid)
+        .limit(1)
+        .get();
+    if (snap.docs.isEmpty) return null;
+    final doc = snap.docs.first;
+    return StudentEntity.fromMap(doc.data(), doc.id);
+  }
+
+  /// Returns all student documents whose `phone` field equals [phone].
+  ///
+  /// Typically returns 0–3 documents (siblings / twins sharing a number).
+  Future<List<StudentEntity>> getStudentsByPhone(String phone) async {
+    final snap = await _db
+        .collection(_colStudents)
+        .where('phone', isEqualTo: phone)
+        .get();
+    return snap.docs
+        .map((doc) => StudentEntity.fromMap(doc.data(), doc.id))
+        .toList();
+  }
+
+  /// Appends [uid] to the `linked_uids` array of the student document [docId].
+  ///
+  /// Uses `FieldValue.arrayUnion` so the operation is idempotent — calling it
+  /// twice with the same [uid] leaves the array unchanged.
+  Future<void> linkUidToStudent(String docId, String uid) async {
+    await _db.collection(_colStudents).doc(docId).update({
+      'linked_uids': FieldValue.arrayUnion([uid]),
+    });
+  }
+
+  /// Creates a new student document in `/students` with [uid] pre-linked.
+  ///
+  /// Firestore generates the document ID automatically.
+  Future<void> createStudentAndLinkUid(StudentEntity student, String uid) async {
+    await _db.collection(_colStudents).add({
+      ...student.toMap(),
+      'linked_uids': [uid],
+      'created_at': FieldValue.serverTimestamp(),
+    });
   }
 
   // ────────────────────────────────────────────────────────────────────────

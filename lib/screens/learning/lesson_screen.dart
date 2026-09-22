@@ -1,7 +1,9 @@
 import 'package:animate_do/animate_do.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:youtube_player_flutter/youtube_player_flutter.dart';
 import '../../constants/app_strings.dart';
 
@@ -12,13 +14,15 @@ class LessonScreen extends StatefulWidget {
   State<LessonScreen> createState() => _LessonScreenState();
 }
 
-class _LessonScreenState extends State<LessonScreen> {
+class _LessonScreenState extends State<LessonScreen>
+    with WidgetsBindingObserver {
   late YoutubePlayerController _controller;
   bool _showControls = true;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _controller = YoutubePlayerController.fromVideoId(
       videoId: 'VbAYusreHb0',
       autoPlay: false,
@@ -32,8 +36,27 @@ class _LessonScreenState extends State<LessonScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
+      _controller.pauseVideo();
+      WakelockPlus.disable();
+    } else if (state == AppLifecycleState.resumed) {
+      if (_controller.value.playerState == PlayerState.playing) {
+        WakelockPlus.enable();
+      }
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _controller.close();
+    WakelockPlus.disable();
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
+    ]);
     super.dispose();
   }
 
@@ -50,8 +73,10 @@ class _LessonScreenState extends State<LessonScreen> {
   void _togglePlayPause(PlayerState playerState) {
     if (playerState == PlayerState.playing) {
       _controller.pauseVideo();
+      WakelockPlus.disable();
     } else {
       _controller.playVideo();
+      WakelockPlus.enable();
     }
   }
 

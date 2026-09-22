@@ -9,7 +9,6 @@ import '../blocs/playlists/playlists_cubit.dart';
 import '../models/playlist_model.dart';
 import '../repositories/playlists_repository.dart';
 import '../screens/auth/complete_profile_screen.dart';
-import '../screens/auth/login_screen.dart';
 import '../screens/dashboard/dashboard_screen.dart';
 import '../screens/learning/learning_path_screen.dart';
 import '../screens/learning/lesson_screen.dart';
@@ -29,7 +28,7 @@ import '../screens/welcome_screen.dart';
 /// driven by the auth state machine.
 GoRouter createRouter(AuthBloc authBloc) {
   return GoRouter(
-    initialLocation: '/login',
+    initialLocation: '/',
 
     // Refresh the router whenever AuthBloc emits a new state.
     refreshListenable: _BlocListenerNotifier(stream: authBloc.stream),
@@ -39,7 +38,7 @@ GoRouter createRouter(AuthBloc authBloc) {
       final authState = authBloc.state;
       final location = routerState.matchedLocation;
 
-      final isOnAuthPage = location == '/' || location == '/login';
+      final isOnAuthPage = location == '/';
       final isOnProfilePage = location == '/complete-profile';
 
       // While the bloc is initialising / loading, stay put.
@@ -47,17 +46,19 @@ GoRouter createRouter(AuthBloc authBloc) {
         return null;
       }
 
-      // No user → force to login.
+      // No user → force to welcome screen.
       if (authState is Unauthenticated || authState is AuthFailure) {
-        return isOnAuthPage ? null : '/login';
+        return isOnAuthPage ? null : '/';
       }
 
-      // Authenticated but profile not complete → force to /complete-profile.
-      if (authState is ProfileIncomplete) {
+      // Authenticated but profile not complete (any of the 3 phases) → force to /complete-profile.
+      if (authState is ProfileIncomplete ||
+          authState is SiblingChoiceNeeded ||
+          authState is NewStudentFormReady) {
         return isOnProfilePage ? null : '/complete-profile';
       }
 
-      // Fully authenticated → don't let them see the login / profile screens.
+      // Fully authenticated → don't let them see the auth / profile screens.
       if (authState is Authenticated) {
         if (isOnAuthPage || isOnProfilePage) return '/dashboard';
         return null;
@@ -71,10 +72,6 @@ GoRouter createRouter(AuthBloc authBloc) {
       GoRoute(
         path: '/',
         builder: (context, state) => const WelcomeScreen(),
-      ),
-      GoRoute(
-        path: '/login',
-        builder: (context, state) => const LoginScreen(),
       ),
       GoRoute(
         path: '/complete-profile',

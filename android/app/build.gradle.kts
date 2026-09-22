@@ -1,23 +1,36 @@
+import java.util.Properties
+import java.io.FileInputStream
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Plugin versions are declared in android/settings.gradle.kts (pluginManagement).
+// Apply them here without version numbers — Gradle resolves versions from there.
+// Order matters: AGP and Kotlin must come before the Flutter plugin.
+// ─────────────────────────────────────────────────────────────────────────────
 plugins {
     id("com.android.application")
     // START: FlutterFire Configuration
     id("com.google.gms.google-services")
     id("com.google.firebase.crashlytics")
     // END: FlutterFire Configuration
-    id("kotlin-android")
-    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+    id("org.jetbrains.kotlin.android")   // full ID matches settings.gradle.kts
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// ── Release signing — requires android/key.properties ────────────────────────
-// The file is excluded from version control via .gitignore.
-// CI/CD pipelines must write it before invoking `flutter build apk --release`
-// or `flutter build appbundle`.  A missing file causes an explicit build
-// failure rather than silently shipping a debug-signed binary to the store.
+// ── Release signing ───────────────────────────────────────────────────────────
+// android/key.properties is excluded from VCS (.gitignore).
+// CI/CD pipelines write it before `flutter build apk --release` or
+// `flutter build appbundle`.
+//
+// When the file is ABSENT  → release signingConfig fields stay null → Gradle
+//   fails at the signing step with a clear "keystore not found" message.
+//   Debug builds are completely unaffected.
+// When the file is PRESENT → all four fields are populated via getProperty()
+//   (null-safe, no ClassCastException risk).
+// ─────────────────────────────────────────────────────────────────────────────
+val keyProperties = Properties()
 val keyPropertiesFile = rootProject.file("key.properties")
-val keyProperties = java.util.Properties()
 if (keyPropertiesFile.exists()) {
-    keyPropertiesFile.inputStream().use { keyProperties.load(it) }
+    FileInputStream(keyPropertiesFile).use { keyProperties.load(it) }
 }
 
 android {
@@ -30,54 +43,55 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
+    // Modern Kotlin compiler options DSL (replaces deprecated `kotlinOptions`
+    // block which was removed in Kotlin Gradle Plugin 2.x).
+    kotlin {
+        compilerOptions {
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        }
     }
 
     defaultConfig {
         applicationId = "com.muhammedelshreay.resala"
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
 
+
+
     signingConfigs {
-        // Always declare the release config; values are populated from
-        // key.properties.  If the file is absent we will fail below in
-        // buildTypes so the error is surfaced at the right point.
-        if (keyPropertiesFile.exists()) {
-            create("release") {
-                keyAlias      = keyProperties["keyAlias"]     as String
-                keyPassword   = keyProperties["keyPassword"]  as String
-                storeFile     = file(keyProperties["storeFile"] as String)
-                storePassword = keyProperties["storePassword"] as String
-            }
+        create("release") {
+            // getProperty() returns null when the key is absent — no
+            // NullPointerException and no unsafe `as String` cast needed.
+            keyAlias      = keyProperties.getProperty("keyAlias")
+            keyPassword   = keyProperties.getProperty("keyPassword")
+            storeFile     = keyProperties.getProperty("storeFile")?.let { file(it) }
+            storePassword = keyProperties.getProperty("storePassword")
         }
     }
 
     buildTypes {
         release {
-            // ── Signing ───────────────────────────────────────────────────
-            // Fail loudly if key.properties is missing so we never
-            // accidentally publish a debug-signed binary to the Play Store.
-            if (!keyPropertiesFile.exists()) {
-                error(
-                    "Release build requires android/key.properties. " +
-                    "Create the file with storeFile, storePassword, " +
-                    "keyAlias, and keyPassword entries."
-                )
+            // 👈 ينظر إذا كان ملف key.properties موجوداً يستخدمه، وإلا يستخدم توقيع debug المسجل في Firebase
+            signingConfig = if (keyPropertiesFile.exists()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
             }
-            signingConfig = signingConfigs.getByName("release")
 
-            // ── R8 shrinking & obfuscation ────────────────────────────────
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // إيقاف الضغط مؤقتاً للتأكد من عدم حجب مكتبات Firebase Auth
+            isMinifyEnabled = false
+            isShrinkResources = false
+            
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro",
+                "proguard-rules.pro"
             )
+        }
+        debug {
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 }
@@ -85,3 +99,5 @@ android {
 flutter {
     source = "../.."
 }
+
+

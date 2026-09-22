@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:animate_do/animate_do.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:youtube_player_flutter/youtube_player_flutter.dart';
 
 import '../../constants/app_strings.dart';
@@ -12,7 +16,15 @@ import '../../models/playlist_model.dart';
 /// Layout:
 ///   • Top: inline YouTube player for the currently selected video.
 ///   • Below: scrollable list of [_VideoTile] items; tapping any tile loads
-///     that video into the player.
+///     that video into the player without any controller race condition.
+///
+/// **Freeze Fix:** the player section is extracted into [_YoutubePlayerView],
+/// a fully isolated `StatefulWidget` identified by `ValueKey(videoId)`.
+/// When the selected video changes, Flutter destroys the old widget (which
+/// closes & cleans up the old [YoutubePlayerController] inside `dispose()`)
+/// and mounts a fresh one — completely eliminating the race condition that
+/// occurred when `_controller.close()` was called synchronously before the
+/// new controller was built.
 ///
 /// Received via GoRouter `extra` parameter — see [app_router.dart].
 class PlaylistDetailScreen extends StatefulWidget {
@@ -25,76 +37,36 @@ class PlaylistDetailScreen extends StatefulWidget {
 }
 
 class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
-  late YoutubePlayerController _controller;
-  late int _selectedIndex;
-
-  // ─────────────────────────────────────────────────────────────────────────
-  // Lifecycle
-  // ─────────────────────────────────────────────────────────────────────────
-
-  @override
-  void initState() {
-    super.initState();
-    _selectedIndex = 0;
-    _controller = _buildController(_selectedIndex);
-  }
-
-  @override
-  void dispose() {
-    _controller.close();
-    super.dispose();
-  }
-
-  // ─────────────────────────────────────────────────────────────────────────
-  // Helpers
-  // ─────────────────────────────────────────────────────────────────────────
-
-  YoutubePlayerController _buildController(int index) {
-    final video = widget.playlist.videos[index];
-    return YoutubePlayerController.fromVideoId(
-      videoId: video.videoId,
-      autoPlay: true,
-      params: const YoutubePlayerParams(
-        showControls: true,
-        showFullscreenButton: true,
-        mute: false,
-      ),
-    );
-  }
+  /// Only the index is mutable here. The actual controller lives inside
+  /// [_YoutubePlayerView] so we never touch it directly.
+  int _selectedIndex = 0;
 
   void _selectVideo(int index) {
     if (index == _selectedIndex) return;
-    _controller.close();
-    setState(() {
-      _selectedIndex = index;
-      _controller = _buildController(index);
-    });
+    setState(() => _selectedIndex = index);
   }
-
-  // ─────────────────────────────────────────────────────────────────────────
-  // Build
-  // ─────────────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
     final playlist = widget.playlist;
     final theme = Theme.of(context);
+    final currentVideo = playlist.videos[_selectedIndex];
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       body: SafeArea(
         child: Column(
           children: [
-            // ── Player ───────────────────────────────────────────────
-            SizedBox(
-              height: 220,
-              width: double.infinity,
-              child: YoutubePlayer(
-                controller: _controller,
-              ),
+            // ── Player ──────────────────────────────────────────────────────
+            // ValueKey forces Flutter to destroy + remount _YoutubePlayerView
+            // when the selected video changes, safely disposing the old
+            // controller via its own dispose() before a new one is created.
+            _YoutubePlayerView(
+              key: ValueKey(currentVideo.videoId),
+              videoId: currentVideo.videoId,
             ),
 
-            // ── Playlist header ──────────────────────────────────────
+            // ── Playlist header ─────────────────────────────────────────────
             _PlaylistHeader(
               playlist: playlist,
               selectedIndex: _selectedIndex,
@@ -103,7 +75,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
 
             const Divider(height: 1),
 
-            // ── Video list ───────────────────────────────────────────
+            // ── Video list ──────────────────────────────────────────────────
             Expanded(
               child: ListView.builder(
                 padding: const EdgeInsets.only(bottom: 16),
@@ -116,6 +88,264 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                     onTap: () => _selectVideo(index),
                   );
                 },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Isolated YouTube Player Widget — owns its own controller lifecycle
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// A self-contained YouTube player widget that fully manages its own
+/// [YoutubePlayerController] lifecycle.
+///
+/// Features:
+///   - Leak-free controller disposal on `dispose()`.
+///   - Wakelock: screen stays on while playing, released on pause/dispose.
+///   - App lifecycle: video pauses automatically when the app backgrounds.
+///   - Buffering overlay: spinner shown while the video is buffering.
+///   - Double-tap seek: tap left half → -10 s, tap right half → +10 s.
+class _YoutubePlayerView extends StatefulWidget {
+  const _YoutubePlayerView({
+    super.key,
+    required this.videoId,
+  });
+
+  final String videoId;
+
+  @override
+  State<_YoutubePlayerView> createState() => _YoutubePlayerViewState();
+}
+
+class _YoutubePlayerViewState extends State<_YoutubePlayerView>
+    with WidgetsBindingObserver {
+  late YoutubePlayerController _controller;
+
+  // Tracks the current playback position for seek calculations.
+  // Updated via a videoStateStream subscription to avoid accessing
+  // the non-existent YoutubePlayerValue.position getter.
+  Duration _currentPosition = Duration.zero;
+  late final StreamSubscription<YoutubeVideoState> _positionSub;
+
+  // Tracks whether seek feedback overlays should be visible.
+  bool _showRewindOverlay = false;
+  bool _showForwardOverlay = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _controller = YoutubePlayerController.fromVideoId(
+      videoId: widget.videoId,
+      autoPlay: true,
+      params: const YoutubePlayerParams(
+        showControls: true,
+        showFullscreenButton: true,
+        mute: false,
+        showVideoAnnotations: false,
+      ),
+    );
+    // Track position from the stream so _seekRelative() always has
+    // an accurate value without relying on the missing .position getter.
+    _positionSub = _controller.videoStateStream.listen((state) {
+      _currentPosition = state.position;
+    });
+    // Enable wakelock as soon as the player is created (autoPlay: true).
+    WakelockPlus.enable();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Pause playback and release wakelock when the app goes to background.
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
+      _controller.pauseVideo();
+      WakelockPlus.disable();
+    } else if (state == AppLifecycleState.resumed) {
+      // Re-enable wakelock when the app returns to foreground (only if playing).
+      if (_controller.value.playerState == PlayerState.playing) {
+        WakelockPlus.enable();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _positionSub.cancel();
+    _controller.close();
+    WakelockPlus.disable();
+    // Restore portrait orientation in case the user left while in landscape.
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
+    ]);
+    super.dispose();
+  }
+
+  // ── Seek helpers ──────────────────────────────────────────────────────────
+
+  void _seekRelative(int seconds) {
+    final duration = _controller.metadata.duration;
+    final position = _currentPosition;
+    final maxSecs = duration.inSeconds > 0 ? duration.inSeconds : 3600;
+    final newSecs =
+        (position.inSeconds + seconds).clamp(0, maxSecs).toDouble();
+    _controller.seekTo(seconds: newSecs, allowSeekAhead: true);
+  }
+
+  void _onDoubleTapDown(TapDownDetails details, BoxConstraints constraints) {
+    final isLeftSide = details.localPosition.dx < constraints.maxWidth / 2;
+    if (isLeftSide) {
+      _seekRelative(-10);
+      _flashOverlay(rewind: true);
+    } else {
+      _seekRelative(10);
+      _flashOverlay(rewind: false);
+    }
+    // Provide haptic feedback for the seek action.
+    HapticFeedback.lightImpact();
+  }
+
+  void _flashOverlay({required bool rewind}) {
+    setState(() {
+      if (rewind) {
+        _showRewindOverlay = true;
+      } else {
+        _showForwardOverlay = true;
+      }
+    });
+    Future.delayed(const Duration(milliseconds: 600), () {
+      if (mounted) {
+        setState(() {
+          _showRewindOverlay = false;
+          _showForwardOverlay = false;
+        });
+      }
+    });
+  }
+
+  // ── Build ─────────────────────────────────────────────────────────────────
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 220,
+      width: double.infinity,
+      child: Stack(
+        children: [
+          // ── 1. Core YouTube player ────────────────────────────────────────
+          Positioned.fill(
+            child: YoutubePlayer(controller: _controller),
+          ),
+
+          // ── 2. Buffering spinner ──────────────────────────────────────────
+          StreamBuilder<YoutubePlayerValue>(
+            stream: _controller.stream,
+            builder: (context, snapshot) {
+              final state = snapshot.data?.playerState;
+              final isBuffering = state == PlayerState.buffering ||
+                  state == PlayerState.unStarted;
+              if (!isBuffering) return const SizedBox.shrink();
+              return const Positioned.fill(
+                child: ColoredBox(
+                  color: Colors.black54,
+                  child: Center(
+                    child: CircularProgressIndicator(
+                      color: Color(0xFF2BEE4B),
+                      strokeWidth: 3,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+
+          // ── 3. Double-tap seek gesture layer ─────────────────────────────
+          Positioned.fill(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                return GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onDoubleTapDown: (details) =>
+                      _onDoubleTapDown(details, constraints),
+                  onDoubleTap: () {}, // required to activate onDoubleTapDown
+                  child: const SizedBox.expand(),
+                );
+              },
+            ),
+          ),
+
+          // ── 4. Rewind overlay feedback ────────────────────────────────────
+          if (_showRewindOverlay)
+            Positioned(
+              left: 16,
+              top: 0,
+              bottom: 0,
+              child: Center(
+                child: _SeekFeedbackBadge(
+                  icon: Icons.replay_10_rounded,
+                  label: '-10s',
+                ),
+              ),
+            ),
+
+          // ── 5. Forward overlay feedback ───────────────────────────────────
+          if (_showForwardOverlay)
+            Positioned(
+              right: 16,
+              top: 0,
+              bottom: 0,
+              child: Center(
+                child: _SeekFeedbackBadge(
+                  icon: Icons.forward_10_rounded,
+                  label: '+10s',
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Seek feedback badge (shown briefly on double-tap)
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _SeekFeedbackBadge extends StatelessWidget {
+  const _SeekFeedbackBadge({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedOpacity(
+      opacity: 1.0,
+      duration: const Duration(milliseconds: 200),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.65),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: Colors.white, size: 28),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
               ),
             ),
           ],
@@ -272,7 +502,7 @@ class _VideoTile extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // ── Thumbnail / index ─────────────────────────────────────
+              // ── Thumbnail / index ───────────────────────────────────────
               _Thumbnail(
                 videoId: video.videoId,
                 isSelected: isSelected,
@@ -280,7 +510,7 @@ class _VideoTile extends StatelessWidget {
               ),
               const SizedBox(width: 12),
 
-              // ── Title + duration ──────────────────────────────────────
+              // ── Title + duration ────────────────────────────────────────
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

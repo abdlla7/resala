@@ -18,7 +18,7 @@ class AppStrings {
   static const String courses = 'دوراتي التعليمية';
   static const String stats = 'الإحصائيات الدراسية';
   static const String volunteerHub = 'مركز الدراسة';
-  static const String resala = 'أكاديمية التميز';
+  static const String resala = 'المؤرخ';
   static const String welcomeMessage =
       'أتقن موادك الدراسية بكل سهولة. رحلتك نحو التفوق الأكاديمي تبدأ من هنا.';
   static const String expertTraining = 'نخبة المعلمين';
@@ -205,5 +205,43 @@ class AppStrings {
       'كود غير صالح أو مستخدم من قبل';
   static const String redemptionTransactionFailed =
       'حدث خطأ أثناء التفعيل، حاول مجدداً';
-}
 
+  // ── Welcome screen (single Sign-In button) ───────────────────────────────
+  static const String enterPlatform = 'دخول إلى المنصة';
+  static const String welcomeSubtitle =
+      'أتقن موادك الدراسية وحقق تفوقك مع أفضل المعلمين';
+
+  // ── Complete-profile — phone search (Phase 1) ─────────────────────────────
+  static const String phoneNumberLabel = 'رقم هاتف الطالب';
+  static const String phoneSearchHint = 'أدخل رقم هاتفك للعثور على حسابك';
+  static const String searchButton = 'بحث';
+
+  // ── Complete-profile — sibling picker (Phase 2) ───────────────────────────
+  static const String selectYourProfile = 'اختر اسمك';
+  static const String siblingPickerSubtitle =
+      'وجدنا حسابات مسجّلة بهذا الرقم.\nاختر اسمك أو سجّل كطالب جديد.';
+  static const String imANewStudent = 'أنا طالب جديد';
+  static const String chooseButton = 'اختر';
+
+  // ── Complete-profile — new student form (Phase 3) ─────────────────────────
+  static const String newStudentTitle = 'بيانات الطالب الجديد';
+  static const String newStudentSubtitle = 'أدخل بياناتك لإنشاء حسابك';
+  static const String centerLabel = 'السنتر التابع له';
+  static const String selectCenter = 'اختر السنتر';
+  static const String centerValidationError = 'يرجى اختيار السنتر';
+
+  /// Centers displayed as ChoiceChips in the new-student form.
+  static const List<String> centers = [
+    'رويال 1185',
+    'رويال هرم سيتي',
+    'القمة',
+    'المصري دهشور',
+    'المصري الفردوس',
+    'الشمس',
+    'الاندلس',
+  ];
+
+  /// Returns a formatted center display string for student cards.
+  static String centerDisplay(String center) => 'السنتر: \$center';
+
+}
