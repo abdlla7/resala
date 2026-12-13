@@ -23,7 +23,9 @@ class AuthService {
     String password,
   ) async {
     final cred = await _firebaseAuth.signInWithEmailAndPassword(
-        email: email, password: password);
+      email: email,
+      password: password,
+    );
     return cred.user;
   }
 
@@ -32,7 +34,9 @@ class AuthService {
     String password,
   ) async {
     final cred = await _firebaseAuth.createUserWithEmailAndPassword(
-        email: email, password: password);
+      email: email,
+      password: password,
+    );
     return cred.user;
   }
 
@@ -84,7 +88,9 @@ class AuthService {
   ) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
-      throw StateError('resetPasswordFromCurrentPassword: no authenticated user.');
+      throw StateError(
+        'resetPasswordFromCurrentPassword: no authenticated user.',
+      );
     }
     final credential = EmailAuthProvider.credential(
       email: email,

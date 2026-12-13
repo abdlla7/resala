@@ -1,7 +1,9 @@
 import 'package:animate_do/animate_do.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../blocs/auth/auth_bloc.dart';
 import '../constants/app_strings.dart';
@@ -12,8 +14,34 @@ import '../constants/app_strings.dart';
 /// branding, and a single "دخول إلى المنصة" button that triggers the Google
 /// Sign-In flow.  Navigation after sign-in is handled entirely by the
 /// GoRouter redirect guard — no explicit pushes needed here.
-class WelcomeScreen extends StatelessWidget {
+class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
+
+  @override
+  State<WelcomeScreen> createState() => _WelcomeScreenState();
+}
+
+class _WelcomeScreenState extends State<WelcomeScreen> {
+  late final TapGestureRecognizer _privacyRecognizer;
+
+  @override
+  void initState() {
+    super.initState();
+    _privacyRecognizer = TapGestureRecognizer()..onTap = _openPrivacyPolicy;
+  }
+
+  Future<void> _openPrivacyPolicy() async {
+    final uri = Uri.parse(AppStrings.privacyPolicyUrl);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+  }
+
+  @override
+  void dispose() {
+    _privacyRecognizer.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -80,8 +108,7 @@ class WelcomeScreen extends StatelessWidget {
                     FadeInDown(
                       delay: const Duration(milliseconds: 140),
                       child: Padding(
-                        padding:
-                            const EdgeInsets.symmetric(horizontal: 40),
+                        padding: const EdgeInsets.symmetric(horizontal: 40),
                         child: Text(
                           AppStrings.welcomeSubtitle,
                           style: GoogleFonts.notoSans(
@@ -105,25 +132,46 @@ class WelcomeScreen extends StatelessWidget {
                           isLoading: isLoading,
                           onTap: isLoading
                               ? null
-                              : () => context
-                                  .read<AuthBloc>()
-                                  .add(const GoogleSignInRequested()),
+                              : () => context.read<AuthBloc>().add(
+                                  const GoogleSignInRequested(),
+                                ),
                         ),
                       ),
                     ),
 
-                    // Terms notice
+                    // Privacy Policy notice — tappable link
                     FadeInUp(
                       delay: const Duration(milliseconds: 360),
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(32, 0, 32, 32),
-                        child: Text(
-                          'بتسجيل دخولك، أنت توافق على شروط الاستخدام وسياسة الخصوصية.',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.white.withValues(alpha: 0.55),
-                          ),
+                        child: RichText(
                           textAlign: TextAlign.center,
+                          textDirection: TextDirection.rtl,
+                          text: TextSpan(
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: Colors.white.withValues(alpha: 0.55),
+                              height: 1.6,
+                            ),
+                            children: [
+                              const TextSpan(
+                                text: AppStrings.agreeToTermsPrefix,
+                              ),
+                              TextSpan(
+                                text: AppStrings.privacyPolicy,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w600,
+                                  decoration: TextDecoration.underline,
+                                  decorationColor: Colors.white,
+                                ),
+                                recognizer: _privacyRecognizer,
+                              ),
+                              const TextSpan(
+                                text: AppStrings.agreeToTermsSuffix,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -143,10 +191,7 @@ class WelcomeScreen extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _GoogleSignInButton extends StatelessWidget {
-  const _GoogleSignInButton({
-    required this.isLoading,
-    required this.onTap,
-  });
+  const _GoogleSignInButton({required this.isLoading, required this.onTap});
 
   final bool isLoading;
   final VoidCallback? onTap;
@@ -215,33 +260,53 @@ class _GoogleIconPainter extends CustomPainter {
     final double r = size.width / 2;
     final double sw = size.width * 0.18;
 
-    canvas.drawArc(Rect.fromCircle(center: Offset(cx, cy), radius: r),
-        -0.52, 1.57, false,
-        Paint()
-          ..color = const Color(0xFFEA4335)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = sw);
-    canvas.drawArc(Rect.fromCircle(center: Offset(cx, cy), radius: r),
-        1.05, 1.57, false,
-        Paint()
-          ..color = const Color(0xFFFBBC05)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = sw);
-    canvas.drawArc(Rect.fromCircle(center: Offset(cx, cy), radius: r),
-        2.62, 1.00, false,
-        Paint()
-          ..color = const Color(0xFF34A853)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = sw);
-    canvas.drawArc(Rect.fromCircle(center: Offset(cx, cy), radius: r),
-        3.62, 1.10, false,
-        Paint()
-          ..color = const Color(0xFF4285F4)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = sw);
+    canvas.drawArc(
+      Rect.fromCircle(center: Offset(cx, cy), radius: r),
+      -0.52,
+      1.57,
+      false,
+      Paint()
+        ..color = const Color(0xFFEA4335)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = sw,
+    );
+    canvas.drawArc(
+      Rect.fromCircle(center: Offset(cx, cy), radius: r),
+      1.05,
+      1.57,
+      false,
+      Paint()
+        ..color = const Color(0xFFFBBC05)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = sw,
+    );
+    canvas.drawArc(
+      Rect.fromCircle(center: Offset(cx, cy), radius: r),
+      2.62,
+      1.00,
+      false,
+      Paint()
+        ..color = const Color(0xFF34A853)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = sw,
+    );
+    canvas.drawArc(
+      Rect.fromCircle(center: Offset(cx, cy), radius: r),
+      3.62,
+      1.10,
+      false,
+      Paint()
+        ..color = const Color(0xFF4285F4)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = sw,
+    );
     canvas.drawRect(
       Rect.fromLTWH(
-          cx - 0.5, cy - size.height * 0.09, r + sw / 2, size.height * 0.18),
+        cx - 0.5,
+        cy - size.height * 0.09,
+        r + sw / 2,
+        size.height * 0.18,
+      ),
       Paint()..color = const Color(0xFF4285F4),
     );
   }

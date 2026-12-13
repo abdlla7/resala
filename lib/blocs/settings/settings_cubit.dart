@@ -1,82 +1,98 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'settings_state.dart';
 
 class SettingsCubit extends Cubit<SettingsState> {
-  static const String _keyThemeType = 'theme_type';
-  static const String _keyIsDarkMode = 'is_dark_mode';
-  static const String _keyNotifications = 'notifications_enabled';
-  static const String _keyDownloadOffline = 'download_offline_enabled';
+  static const _keyThemeType = 'theme_type';
+  static const _keyIsDarkMode = 'is_dark_mode';
+  static const _keyNotifications = 'notifications_enabled';
+  static const _keyDownloadOffline = 'download_offline_enabled';
 
-  SettingsCubit() : super(const SettingsState());
+  SettingsCubit({required SharedPreferences preferences})
+    : _preferences = preferences,
+      super(const SettingsState());
 
-  Future<void> loadSettings() async {
-    final prefs = await SharedPreferences.getInstance();
+  final SharedPreferences _preferences;
+  Future<void> _persistQueue = Future.value();
 
-    AppThemeType themeType = AppThemeType.classicBlue;
-    final themeName = prefs.getString(_keyThemeType);
-    if (themeName == AppThemeType.modernGreen.toString()) {
-      themeType = AppThemeType.modernGreen;
-    }
-
-    Brightness brightness = Brightness.light;
-    final isDark = prefs.getBool(_keyIsDarkMode);
-    if (isDark == true) {
-      brightness = Brightness.dark;
-    }
-
-    final notificationsEnabled = prefs.getBool(_keyNotifications) ?? true;
-    final downloadOfflineEnabled =
-        prefs.getBool(_keyDownloadOffline) ?? false;
+  void loadSettings() {
+    final themeName = _preferences.getString(_keyThemeType);
+    final themeType = themeName == AppThemeType.modernGreen.toString()
+        ? AppThemeType.modernGreen
+        : AppThemeType.classicBlue;
+    final brightness = _preferences.getBool(_keyIsDarkMode) == true
+        ? Brightness.dark
+        : Brightness.light;
 
     emit(
       SettingsState(
         themeType: themeType,
         brightness: brightness,
-        notificationsEnabled: notificationsEnabled,
-        downloadOfflineEnabled: downloadOfflineEnabled,
+        notificationsEnabled: _preferences.getBool(_keyNotifications) ?? true,
+        downloadOfflineEnabled:
+            _preferences.getBool(_keyDownloadOffline) ?? false,
       ),
     );
   }
 
-  Future<void> _saveSettings(SettingsState s) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_keyThemeType, s.themeType.toString());
-    await prefs.setBool(_keyIsDarkMode, s.brightness == Brightness.dark);
-    await prefs.setBool(_keyNotifications, s.notificationsEnabled);
-    await prefs.setBool(_keyDownloadOffline, s.downloadOfflineEnabled);
-  }
-
-  void setTheme(AppThemeType type) {
-    if (state.themeType == type) return;
+  Future<void> setTheme(AppThemeType type) {
+    if (state.themeType == type) return _persistQueue;
     final next = state.copyWith(themeType: type);
     emit(next);
-    _saveSettings(next);
+    return _queueSave(next);
   }
 
-  void toggleBrightness() {
+  Future<void> toggleBrightness() {
     final next = state.copyWith(
       brightness: state.brightness == Brightness.light
           ? Brightness.dark
           : Brightness.light,
     );
     emit(next);
-    _saveSettings(next);
+    return _queueSave(next);
   }
 
-  void toggleNotifications() {
-    final next =
-        state.copyWith(notificationsEnabled: !state.notificationsEnabled);
+  Future<void> toggleNotifications() {
+    final next = state.copyWith(
+      notificationsEnabled: !state.notificationsEnabled,
+    );
     emit(next);
-    _saveSettings(next);
+    return _queueSave(next);
   }
 
-  void toggleDownloadOffline() {
+  Future<void> toggleDownloadOffline() {
     final next = state.copyWith(
       downloadOfflineEnabled: !state.downloadOfflineEnabled,
     );
     emit(next);
-    _saveSettings(next);
+    return _queueSave(next);
+  }
+
+  Future<void> _queueSave(SettingsState settings) {
+    _persistQueue = _persistQueue
+        .then((_) async {
+          await _preferences.setString(
+            _keyThemeType,
+            settings.themeType.toString(),
+          );
+          await _preferences.setBool(
+            _keyIsDarkMode,
+            settings.brightness == Brightness.dark,
+          );
+          await _preferences.setBool(
+            _keyNotifications,
+            settings.notificationsEnabled,
+          );
+          await _preferences.setBool(
+            _keyDownloadOffline,
+            settings.downloadOfflineEnabled,
+          );
+        })
+        .catchError((Object error, StackTrace stackTrace) {
+          debugPrint('[SettingsCubit] Persistence failed: $error\n$stackTrace');
+        });
+    return _persistQueue;
   }
 }

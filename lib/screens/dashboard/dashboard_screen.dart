@@ -11,6 +11,7 @@ import '../../blocs/subscription/subscription_cubit.dart';
 import '../../constants/app_strings.dart';
 import '../../models/playlist_model.dart';
 import '../../models/user_entity.dart';
+import '../../router/app_routes.dart';
 import '../../widgets/bottom_nav_bar.dart';
 import '../../widgets/redeem_code_sheet.dart';
 
@@ -20,7 +21,12 @@ import '../../widgets/redeem_code_sheet.dart';
 /// and subscription status from [SubscriptionCubit] — all provided globally
 /// via [MultiBlocProvider] in `main.dart` or scoped in the router.
 class DashboardScreen extends StatefulWidget {
-  const DashboardScreen({super.key});
+  const DashboardScreen({super.key, this.progress = 0.0});
+
+  /// Overall course completion shown in the progress ring (0.0 – 1.0).
+  ///
+  /// Defaults to 0 until per-student progress is wired to the backend.
+  final double progress;
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -32,35 +38,36 @@ class _DashboardScreenState extends State<DashboardScreen> {
     super.initState();
     final authState = context.read<AuthBloc>().state;
     if (authState is Authenticated) {
-      context
-          .read<PlaylistsCubit>()
-          .loadPlaylistsByGrade(authState.user.academicGrade);
+      context.read<PlaylistsCubit>().loadPlaylistsByGrade(
+        authState.user.academicGrade,
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final authState = context.watch<AuthBloc>().state;
-    final user = authState is Authenticated ? authState.user : null;
+    final user = context.select<AuthBloc, UserEntity?>((bloc) {
+      final state = bloc.state;
+      return state is Authenticated ? state.user : null;
+    });
 
     return Scaffold(
       body: SafeArea(
         bottom: false,
         child: Stack(
           children: [
-            SingleChildScrollView(
-              padding: const EdgeInsets.only(bottom: 100),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _Header(user: user),
-                  // ── Subscription banner (only when sub state is known) ──
-                  const _SubscriptionBanner(),
-                  _ProgressCard(),
-                  const SizedBox(height: 24),
-                  const _PlaylistsSection(),
-                ],
-              ),
+            CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(child: _Header(user: user)),
+                const SliverToBoxAdapter(child: _SubscriptionBanner()),
+                SliverToBoxAdapter(
+                  child: _ProgressCard(progress: widget.progress),
+                ),
+                const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                const SliverToBoxAdapter(child: _PlaylistsHeader()),
+                const _PlaylistsSection(),
+                const SliverToBoxAdapter(child: SizedBox(height: 100)),
+              ],
             ),
             Positioned(
               bottom: 0,
@@ -71,13 +78,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 onTap: (index) {
                   switch (index) {
                     case 1:
-                      context.push('/learning-path');
+                      context.push(AppRoutes.learningPath);
                     case 2:
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(content: Text(AppStrings.comingSoon)),
                       );
                     case 3:
-                      context.push('/settings');
+                      context.push(AppRoutes.settings);
                   }
                 },
               ),
@@ -124,12 +131,13 @@ class _Header extends StatelessWidget {
                 if (gradeName.isNotEmpty)
                   Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 3),
+                      horizontal: 10,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .primary
-                          .withValues(alpha: 0.12),
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.primary.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
@@ -154,7 +162,7 @@ class _Header extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           GestureDetector(
-            onTap: () => context.push('/settings'),
+            onTap: () => context.push(AppRoutes.settings),
             child: _Avatar(user: user),
           ),
         ],
@@ -179,15 +187,9 @@ class _Avatar extends StatelessWidget {
       height: 48,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: Theme.of(context)
-            .colorScheme
-            .primary
-            .withValues(alpha: 0.15),
+        color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.15),
         border: Border.all(
-          color: Theme.of(context)
-              .colorScheme
-              .primary
-              .withValues(alpha: 0.25),
+          color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.25),
           width: 2,
         ),
       ),
@@ -299,8 +301,10 @@ class _BannerTile extends StatelessWidget {
                 ),
               ),
               if (onTap != null)
-                Icon(Icons.chevron_left_rounded,
-                    color: color.withValues(alpha: 0.7)),
+                Icon(
+                  Icons.chevron_left_rounded,
+                  color: color.withValues(alpha: 0.7),
+                ),
             ],
           ),
         ),
@@ -314,8 +318,13 @@ class _BannerTile extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _ProgressCard extends StatelessWidget {
+  const _ProgressCard({required this.progress});
+
+  final double progress;
+
   @override
   Widget build(BuildContext context) {
+    final percentLabel = '${(progress * 100).round()}%';
     return FadeInUp(
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 16),
@@ -326,8 +335,7 @@ class _ProgressCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(24),
           boxShadow: [
             BoxShadow(
-              color:
-                  Theme.of(context).shadowColor.withValues(alpha: 0.05),
+              color: Theme.of(context).shadowColor.withValues(alpha: 0.05),
               blurRadius: 10,
               offset: const Offset(0, 4),
             ),
@@ -347,12 +355,12 @@ class _ProgressCard extends StatelessWidget {
               radius: 80.0,
               lineWidth: 12.0,
               animation: true,
-              percent: 0.0,
+              percent: progress,
               center: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text(
-                    '0%',
+                    percentLabel,
                     style: GoogleFonts.lexend(
                       fontWeight: FontWeight.bold,
                       fontSize: 32.0,
@@ -361,10 +369,9 @@ class _ProgressCard extends StatelessWidget {
                   Text(
                     AppStrings.completed,
                     style: TextStyle(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .onSurface
-                          .withValues(alpha: 0.4),
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.onSurface.withValues(alpha: 0.4),
                       fontSize: 12.0,
                     ),
                   ),
@@ -379,10 +386,9 @@ class _ProgressCard extends StatelessWidget {
               AppStrings.motivationMessage,
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.6),
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.6),
                 fontSize: 14,
               ),
             ),
@@ -397,102 +403,108 @@ class _ProgressCard extends StatelessWidget {
 // Playlists section — driven by PlaylistsCubit + SubscriptionCubit
 // ─────────────────────────────────────────────────────────────────────────────
 
+class _PlaylistsHeader extends StatelessWidget {
+  const _PlaylistsHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+      child: Row(
+        children: [
+          Icon(
+            Icons.play_circle_outline_rounded,
+            color: Theme.of(context).colorScheme.primary,
+          ),
+          const SizedBox(width: 8),
+          Text(
+            AppStrings.playlistsSectionTitle,
+            style: GoogleFonts.lexend(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _PlaylistsSection extends StatelessWidget {
   const _PlaylistsSection();
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Row(
-            children: [
-              Icon(
-                Icons.play_circle_outline_rounded,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                AppStrings.playlistsSectionTitle,
-                style: GoogleFonts.lexend(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
+    return BlocBuilder<PlaylistsCubit, PlaylistsState>(
+      builder: (context, playlistState) {
+        if (playlistState is PlaylistsLoading ||
+            playlistState is PlaylistsInitial) {
+          return const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: 40),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+          );
+        }
 
-        BlocBuilder<PlaylistsCubit, PlaylistsState>(
-          builder: (context, playlistState) {
-            if (playlistState is PlaylistsLoading ||
-                playlistState is PlaylistsInitial) {
-              return const Padding(
-                padding: EdgeInsets.symmetric(vertical: 40),
-                child: Center(child: CircularProgressIndicator()),
-              );
-            }
+        if (playlistState is PlaylistsError) {
+          return SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                playlistState.message,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          );
+        }
 
-            if (playlistState is PlaylistsError) {
-              return Padding(
-                padding: const EdgeInsets.all(24),
+        if (playlistState is! PlaylistsLoaded) {
+          return const SliverToBoxAdapter(child: SizedBox.shrink());
+        }
+        if (playlistState.playlists.isEmpty) {
+          return SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
+              child: Center(
                 child: Text(
-                  playlistState.message,
+                  AppStrings.noPlaylistsFound,
+                  textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: Theme.of(context).colorScheme.error,
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.onSurface.withValues(alpha: 0.55),
                   ),
                 ),
-              );
-            }
+              ),
+            ),
+          );
+        }
 
-            if (playlistState is PlaylistsLoaded) {
-              if (playlistState.playlists.isEmpty) {
-                return Padding(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 24, vertical: 40),
-                  child: Center(
-                    child: Text(
-                      AppStrings.noPlaylistsFound,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .onSurface
-                            .withValues(alpha: 0.55),
-                      ),
+        return BlocBuilder<SubscriptionCubit, SubscriptionState>(
+          builder: (context, subscriptionState) {
+            final isSubscribed = subscriptionState is SubscriptionActive;
+            final playlists = playlistState.playlists;
+            return SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              sliver: SliverList(
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) => Padding(
+                    padding: EdgeInsets.only(
+                      bottom: index == playlists.length - 1 ? 0 : 16,
                     ),
-                  ),
-                );
-              }
-
-              // Use BlocBuilder for subscription so cards react to redemption.
-              return BlocBuilder<SubscriptionCubit, SubscriptionState>(
-                builder: (context, subState) {
-                  final isSubscribed = subState is SubscriptionActive;
-                  return ListView.separated(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 16),
-                    itemCount: playlistState.playlists.length,
-                    separatorBuilder: (context, index) =>
-                        const SizedBox(height: 16),
-                    itemBuilder: (context, index) => _PlaylistCard(
-                      playlist: playlistState.playlists[index],
+                    child: _PlaylistCard(
+                      playlist: playlists[index],
                       isLocked: !isSubscribed,
                     ),
-                  );
-                },
-              );
-            }
-
-            return const SizedBox.shrink();
+                  ),
+                  childCount: playlists.length,
+                ),
+              ),
+            );
           },
-        ),
-      ],
+        );
+      },
     );
   }
 }
@@ -502,10 +514,7 @@ class _PlaylistsSection extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _PlaylistCard extends StatelessWidget {
-  const _PlaylistCard({
-    required this.playlist,
-    required this.isLocked,
-  });
+  const _PlaylistCard({required this.playlist, required this.isLocked});
 
   final PlaylistModel playlist;
   final bool isLocked;
@@ -514,7 +523,7 @@ class _PlaylistCard extends StatelessWidget {
     if (isLocked) {
       await showRedeemCodeSheet(context);
     } else {
-      context.push('/playlist-detail', extra: playlist);
+      context.push(AppRoutes.playlistDetail, extra: playlist);
     }
   }
 
@@ -541,10 +550,7 @@ class _PlaylistCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // ── Thumbnail / lock overlay ─────────────────────────────
-              _PlaylistThumbnailStrip(
-                playlist: playlist,
-                isLocked: isLocked,
-              ),
+              _PlaylistThumbnailStrip(playlist: playlist, isLocked: isLocked),
 
               // ── Info row ─────────────────────────────────────────────
               Padding(
@@ -558,8 +564,9 @@ class _PlaylistCard extends StatelessWidget {
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
                         color: isLocked
-                            ? theme.colorScheme.onSurface
-                                .withValues(alpha: 0.45)
+                            ? theme.colorScheme.onSurface.withValues(
+                                alpha: 0.45,
+                              )
                             : null,
                       ),
                       maxLines: 2,
@@ -574,8 +581,7 @@ class _PlaylistCard extends StatelessWidget {
                               : Icons.play_circle_filled_rounded,
                           size: 16,
                           color: isLocked
-                              ? theme.colorScheme.error
-                                  .withValues(alpha: 0.7)
+                              ? theme.colorScheme.error.withValues(alpha: 0.7)
                               : theme.colorScheme.primary,
                         ),
                         const SizedBox(width: 4),
@@ -583,12 +589,12 @@ class _PlaylistCard extends StatelessWidget {
                           isLocked
                               ? AppStrings.contentLockedSubtitle
                               : AppStrings.videoCountLabel(
-                                  playlist.videos.length),
+                                  playlist.videos.length,
+                                ),
                           style: TextStyle(
                             fontSize: 13,
                             color: isLocked
-                                ? theme.colorScheme.error
-                                    .withValues(alpha: 0.7)
+                                ? theme.colorScheme.error.withValues(alpha: 0.7)
                                 : theme.colorScheme.primary,
                             fontWeight: FontWeight.w600,
                           ),
@@ -686,7 +692,9 @@ class _PlaylistThumbnailStrip extends StatelessWidget {
                     0, 0, 0, 1, 0,
                   ])
                 : const ColorFilter.mode(
-                    Colors.transparent, BlendMode.multiply),
+                    Colors.transparent,
+                    BlendMode.multiply,
+                  ),
             child: Image.network(
               _thumbUrl(preview.first.videoId),
               width: double.infinity,
@@ -751,8 +759,7 @@ class _PlaylistThumbnailStrip extends StatelessWidget {
             bottom: 8,
             right: 12,
             child: Container(
-              padding: const EdgeInsets.symmetric(
-                  horizontal: 8, vertical: 3),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
                 color: Colors.black.withValues(alpha: 0.7),
                 borderRadius: BorderRadius.circular(6),
@@ -760,8 +767,11 @@ class _PlaylistThumbnailStrip extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.queue_play_next,
-                      size: 14, color: Colors.white),
+                  const Icon(
+                    Icons.queue_play_next,
+                    size: 14,
+                    color: Colors.white,
+                  ),
                   const SizedBox(width: 4),
                   Text(
                     AppStrings.videoCountLabel(playlist.videos.length),
@@ -805,18 +815,15 @@ class _PlaylistThumbnailStrip extends StatelessWidget {
       height: 160,
       width: double.infinity,
       decoration: BoxDecoration(
-        borderRadius:
-            const BorderRadius.vertical(top: Radius.circular(16)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
         gradient: LinearGradient(
           colors: [
-            Theme.of(context)
-                .colorScheme
-                .primary
-                .withValues(alpha: isLocked ? 0.25 : 0.7),
-            Theme.of(context)
-                .colorScheme
-                .primary
-                .withValues(alpha: isLocked ? 0.1 : 0.4),
+            Theme.of(
+              context,
+            ).colorScheme.primary.withValues(alpha: isLocked ? 0.25 : 0.7),
+            Theme.of(
+              context,
+            ).colorScheme.primary.withValues(alpha: isLocked ? 0.1 : 0.4),
           ],
         ),
       ),

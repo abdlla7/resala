@@ -39,11 +39,7 @@ class SocialButton extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            SvgPicture.string(
-              iconSvg,
-              width: 24,
-              height: 24,
-            ),
+            SvgPicture.string(iconSvg, width: 24, height: 24),
             const SizedBox(width: 8),
             Text(
               label,

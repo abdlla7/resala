@@ -1,189 +1,255 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+
 import '../models/student_entity.dart';
 import '../models/user_entity.dart';
+import '../repositories/subscription_repository.dart';
+import '../repositories/user_repository.dart';
 
-/// Encapsulates all reads and writes to Firestore.
-///
-/// Keeps Firebase imports out of BLoC/UI layers.
-class FirestoreService {
+class FirestoreService implements UserRepository, SubscriptionRepository {
   FirestoreService({FirebaseFirestore? db})
-      : _db = db ?? FirebaseFirestore.instance;
+    : _db = db ?? FirebaseFirestore.instance;
 
   final FirebaseFirestore _db;
 
-  static const _colUsers = 'users';
-  static const _colCodes = 'codes';
-  static const _colStudents = 'students';
+  static const _users = 'users';
+  static const _codes = 'codes';
+  static const _students = 'students';
 
+  @override
+  Future<UserEntity?> getRegisteredUser(String uid, {String? email}) async {
+    final (student, user) = await (
+      _getStudentByUid(uid),
+      _getUserDocument(uid),
+    ).wait;
 
-  // ────────────────────────────────────────────────────────────────────────
-  // Users
-  // ────────────────────────────────────────────────────────────────────────
+    if (student != null) {
+      if (user == null) {
+        await _saveUserProfile(uid: uid, student: student, email: email);
+        return _userFromStudent(student: student, uid: uid, email: email);
+      }
+      if (!user.isProfileComplete) {
+        await _saveUserProfile(
+          uid: uid,
+          student: student,
+          email: user.email ?? email,
+          parentPhone: user.parentPhone,
+        );
+        return user.copyWith(
+          fullName: student.name,
+          studentPhone: student.phone,
+          academicGrade: student.grade,
+          isProfileComplete: true,
+        );
+      }
+      return user;
+    }
 
-  /// Returns the [UserEntity] for [uid], or `null` when the document doesn't
-  /// exist yet (first Google Sign-In before profile completion).
-  Future<UserEntity?> getUserDocument(String uid) async {
-    final doc = await _db.collection(_colUsers).doc(uid).get();
-    if (!doc.exists || doc.data() == null) return null;
-    // data() is non-null here (guarded above); capture into a local variable
-    // to avoid a forced-unwrap bang while satisfying the type system.
-    final data = doc.data()!;
-    return UserEntity.fromFirestore(data, uid);
+    if (user != null && user.isProfileComplete) return user;
+    return null;
   }
 
-  /// Saves (or merges) the student's profile under `/users/{uid}`.
-  Future<void> saveUserProfile({
+  @override
+  Future<List<StudentEntity>> getStudentsByPhone(String phone) async {
+    final snapshot = await _db
+        .collection(_students)
+        .where('phone', isEqualTo: phone)
+        .get();
+    return snapshot.docs
+        .map((doc) => StudentEntity.fromMap(doc.data(), doc.id))
+        .toList(growable: false);
+  }
+
+  @override
+  Future<UserEntity> linkStudentToAccount({
+    required StudentEntity student,
     required String uid,
-    required String fullName,
-    required String studentPhone,
-    String parentPhone = '',
-    required String academicGrade,
     String? email,
   }) async {
-    final ref = _db.collection(_colUsers).doc(uid);
-    final existing = await ref.get();
+    final studentRef = _db.collection(_students).doc(student.id);
+    final userRef = _db.collection(_users).doc(uid);
 
-    await ref.set(<String, dynamic>{
-      'full_name': fullName,
-      'student_phone': studentPhone,
-      'parent_phone': parentPhone,
-      'academic_grade': academicGrade,
-      'email': email,
-      'is_profile_complete': true,
-      if (!existing.exists) 'created_at': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+    return _db.runTransaction((transaction) async {
+      final userSnapshot = await transaction.get(userRef);
+      final userData = userSnapshot.data();
+      final existingUser = userData == null
+          ? null
+          : UserEntity.fromFirestore(userData, uid);
+      final updatedUser =
+          (existingUser ??
+                  UserEntity(
+                    uid: uid,
+                    fullName: '',
+                    studentPhone: '',
+                    parentPhone: '',
+                    academicGrade: '',
+                  ))
+              .copyWith(
+                email: email ?? existingUser?.email,
+                fullName: student.name,
+                studentPhone: student.phone,
+                academicGrade: student.grade,
+                isProfileComplete: true,
+              );
+
+      transaction.update(studentRef, {
+        'linked_uids': FieldValue.arrayUnion([uid]),
+      });
+      transaction.set(
+        userRef,
+        _profileData(
+          student: student,
+          email: updatedUser.email,
+          parentPhone: updatedUser.parentPhone,
+          includeCreatedAt: !userSnapshot.exists,
+        ),
+        SetOptions(merge: true),
+      );
+      return updatedUser;
+    });
   }
 
-  // ────────────────────────────────────────────────────────────────────────
-  // Students  (linked-uid / sibling-disambiguation model)
-  // ────────────────────────────────────────────────────────────────────────
+  @override
+  Future<UserEntity> createStudentProfile({
+    required StudentEntity student,
+    required String uid,
+    String? email,
+  }) async {
+    final studentRef = _db.collection(_students).doc();
+    final userRef = _db.collection(_users).doc(uid);
+    final batch = _db.batch()
+      ..set(studentRef, {
+        ...student.toMap(),
+        'linked_uids': [uid],
+        'created_at': FieldValue.serverTimestamp(),
+      })
+      ..set(
+        userRef,
+        _profileData(student: student, email: email, includeCreatedAt: true),
+      );
+    await batch.commit();
+    return _userFromStudent(student: student, uid: uid, email: email);
+  }
 
-  /// Returns the [StudentEntity] whose `linked_uids` array contains [uid],
-  /// or `null` when no such document exists.
-  ///
-  /// Used on every cold-start / sign-in to decide whether the user is already
-  /// registered (→ [Authenticated]) or needs profile completion.
-  Future<StudentEntity?> getUserByUid(String uid) async {
-    final snap = await _db
-        .collection(_colStudents)
+  Future<StudentEntity?> _getStudentByUid(String uid) async {
+    final snapshot = await _db
+        .collection(_students)
         .where('linked_uids', arrayContains: uid)
         .limit(1)
         .get();
-    if (snap.docs.isEmpty) return null;
-    final doc = snap.docs.first;
+    if (snapshot.docs.isEmpty) return null;
+    final doc = snapshot.docs.first;
     return StudentEntity.fromMap(doc.data(), doc.id);
   }
 
-  /// Returns all student documents whose `phone` field equals [phone].
-  ///
-  /// Typically returns 0–3 documents (siblings / twins sharing a number).
-  Future<List<StudentEntity>> getStudentsByPhone(String phone) async {
-    final snap = await _db
-        .collection(_colStudents)
-        .where('phone', isEqualTo: phone)
-        .get();
-    return snap.docs
-        .map((doc) => StudentEntity.fromMap(doc.data(), doc.id))
-        .toList();
+  Future<UserEntity?> _getUserDocument(String uid) async {
+    final doc = await _db.collection(_users).doc(uid).get();
+    final data = doc.data();
+    if (!doc.exists || data == null) return null;
+    return UserEntity.fromFirestore(data, uid);
   }
 
-  /// Appends [uid] to the `linked_uids` array of the student document [docId].
-  ///
-  /// Uses `FieldValue.arrayUnion` so the operation is idempotent — calling it
-  /// twice with the same [uid] leaves the array unchanged.
-  Future<void> linkUidToStudent(String docId, String uid) async {
-    await _db.collection(_colStudents).doc(docId).update({
-      'linked_uids': FieldValue.arrayUnion([uid]),
-    });
+  Future<void> _saveUserProfile({
+    required String uid,
+    required StudentEntity student,
+    String? email,
+    String parentPhone = '',
+  }) async {
+    final ref = _db.collection(_users).doc(uid);
+    final existing = await ref.get();
+    await ref.set(
+      _profileData(
+        student: student,
+        email: email,
+        parentPhone: parentPhone,
+        includeCreatedAt: !existing.exists,
+      ),
+      SetOptions(merge: true),
+    );
   }
 
-  /// Creates a new student document in `/students` with [uid] pre-linked.
-  ///
-  /// Firestore generates the document ID automatically.
-  Future<void> createStudentAndLinkUid(StudentEntity student, String uid) async {
-    await _db.collection(_colStudents).add({
-      ...student.toMap(),
-      'linked_uids': [uid],
-      'created_at': FieldValue.serverTimestamp(),
-    });
+  Map<String, dynamic> _profileData({
+    required StudentEntity student,
+    required String? email,
+    required bool includeCreatedAt,
+    String parentPhone = '',
+  }) {
+    return {
+      'full_name': student.name,
+      'student_phone': student.phone,
+      'parent_phone': parentPhone,
+      'academic_grade': student.grade,
+      'email': email,
+      'is_profile_complete': true,
+      if (includeCreatedAt) 'created_at': FieldValue.serverTimestamp(),
+    };
   }
 
-  // ────────────────────────────────────────────────────────────────────────
-  // Subscription
-  // ────────────────────────────────────────────────────────────────────────
+  UserEntity _userFromStudent({
+    required StudentEntity student,
+    required String uid,
+    String? email,
+  }) {
+    return UserEntity(
+      uid: uid,
+      email: email,
+      fullName: student.name,
+      studentPhone: student.phone,
+      parentPhone: '',
+      academicGrade: student.grade,
+      isProfileComplete: true,
+    );
+  }
 
-  /// Attempts to redeem [code] for [uid].
-  ///
-  /// Runs as a Firestore transaction so the code cannot be double-redeemed.
-  ///
-  /// Throws a [RedemptionException] on validation failure, or rethrows
-  /// Firestore errors for the caller to handle.
+  @override
   Future<UserEntity> redeemCode({
     required String uid,
     required String code,
   }) async {
-    final codeRef = _db.collection(_colCodes).doc(code.trim().toUpperCase());
-    final userRef = _db.collection(_colUsers).doc(uid);
-
+    final codeRef = _db.collection(_codes).doc(code.trim().toUpperCase());
+    final userRef = _db.collection(_users).doc(uid);
     late UserEntity updatedUser;
 
-    await _db.runTransaction((txn) async {
-      // ── Read both documents inside the transaction ──────────────────
-      final codeSnap = await txn.get(codeRef);
-      final userSnap = await txn.get(userRef);
+    await _db.runTransaction((transaction) async {
+      final codeSnapshot = await transaction.get(codeRef);
+      final userSnapshot = await transaction.get(userRef);
+      final codeData = codeSnapshot.data();
 
-      // ── Validate code ───────────────────────────────────────────────
-      if (!codeSnap.exists) {
+      if (!codeSnapshot.exists || codeData == null) {
         throw const RedemptionException(RedemptionFailure.invalidCode);
       }
-
-      // codeSnap.exists was verified above; data() is non-null here.
-      // Capture into a local variable to avoid the forced-unwrap bang.
-      final codeData = codeSnap.data() ?? <String, dynamic>{};
-      final isRedeemed = codeData['is_redeemed'] as bool? ?? false;
-      if (isRedeemed) {
+      if (codeData['is_redeemed'] as bool? ?? false) {
         throw const RedemptionException(RedemptionFailure.alreadyRedeemed);
       }
 
       final durationDays = (codeData['duration_days'] as num?)?.toInt() ?? 30;
-
-      // ── Calculate new subscription end date ─────────────────────────
-      // If user already has an active subscription, extend from its end date.
-      // Otherwise start from now.
-      final userData = userSnap.exists ? userSnap.data() : null;
-      DateTime baseDate = DateTime.now();
-
-      if (userData != null) {
-        final existingEnd = userData['subscription_end_date'];
-        if (existingEnd != null) {
-          try {
-            // ignore: avoid_dynamic_calls
-            final existing = (existingEnd as dynamic).toDate() as DateTime;
-            if (existing.isAfter(DateTime.now())) {
-              baseDate = existing; // extend an active subscription
-            }
-          } catch (_) {}
-        }
+      if (durationDays <= 0) {
+        throw const RedemptionException(RedemptionFailure.invalidCode);
       }
 
+      final now = DateTime.now();
+      final userData = userSnapshot.data();
+      final existingEnd = userData?['subscription_end_date'];
+      final existingEndDate = switch (existingEnd) {
+        Timestamp value => value.toDate(),
+        DateTime value => value,
+        _ => null,
+      };
+      final baseDate = existingEndDate != null && existingEndDate.isAfter(now)
+          ? existingEndDate
+          : now;
       final newEndDate = baseDate.add(Duration(days: durationDays));
-      final newEndTimestamp = Timestamp.fromDate(newEndDate);
 
-      // ── Write code document ─────────────────────────────────────────
-      txn.update(codeRef, {
+      transaction.update(codeRef, {
         'is_redeemed': true,
         'redeemed_by': uid,
         'redeemed_at': FieldValue.serverTimestamp(),
       });
-
-      // ── Write user document ─────────────────────────────────────────
-      txn.set(userRef, {
+      transaction.set(userRef, {
         'subscription_active': true,
         'subscription_start_date': FieldValue.serverTimestamp(),
-        'subscription_end_date': newEndTimestamp,
+        'subscription_end_date': Timestamp.fromDate(newEndDate),
       }, SetOptions(merge: true));
 
-      // Build the updated entity so the cubit can emit it immediately.
       final currentUser = userData != null
           ? UserEntity.fromFirestore(userData, uid)
           : UserEntity(
@@ -193,28 +259,13 @@ class FirestoreService {
               parentPhone: '',
               academicGrade: '',
             );
-
       updatedUser = currentUser.copyWith(
         subscriptionActive: true,
-        subscriptionStartDate: DateTime.now(),
+        subscriptionStartDate: now,
         subscriptionEndDate: newEndDate,
       );
     });
 
     return updatedUser;
   }
-}
-
-// ────────────────────────────────────────────────────────────────────────────
-// Exception types
-// ────────────────────────────────────────────────────────────────────────────
-
-enum RedemptionFailure { invalidCode, alreadyRedeemed, transactionFailed }
-
-class RedemptionException implements Exception {
-  const RedemptionException(this.failure);
-  final RedemptionFailure failure;
-
-  @override
-  String toString() => 'RedemptionException($failure)';
 }

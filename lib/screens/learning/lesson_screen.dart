@@ -1,30 +1,36 @@
 import 'package:animate_do/animate_do.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:youtube_player_flutter/youtube_player_flutter.dart';
+
 import '../../constants/app_strings.dart';
+import '../../router/app_routes.dart';
+import '../../widgets/youtube_player_lifecycle.dart';
 
 class LessonScreen extends StatefulWidget {
-  const LessonScreen({super.key});
+  const LessonScreen({super.key, this.videoId});
+
+  /// Optional override used by the presentation/demo entrypoint.
+  final String? videoId;
 
   @override
   State<LessonScreen> createState() => _LessonScreenState();
 }
 
 class _LessonScreenState extends State<LessonScreen>
-    with WidgetsBindingObserver {
-  late YoutubePlayerController _controller;
+    with WidgetsBindingObserver, YoutubePlayerLifecycle<LessonScreen> {
+  late final YoutubePlayerController _controller;
   bool _showControls = true;
+
+  @override
+  YoutubePlayerController get playerController => _controller;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     _controller = YoutubePlayerController.fromVideoId(
-      videoId: 'VbAYusreHb0',
+      videoId: widget.videoId ?? 'VbAYusreHb0',
       autoPlay: false,
       params: const YoutubePlayerParams(
         showControls: false,
@@ -33,57 +39,13 @@ class _LessonScreenState extends State<LessonScreen>
         pointerEvents: PointerEvents.none,
       ),
     );
+    initializePlayerLifecycle();
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.paused) {
-      _controller.pauseVideo();
-      WakelockPlus.disable();
-    } else if (state == AppLifecycleState.resumed) {
-      if (_controller.value.playerState == PlayerState.playing) {
-        WakelockPlus.enable();
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _controller.close();
-    WakelockPlus.disable();
-    SystemChrome.setPreferredOrientations([
-      DeviceOrientation.portraitUp,
-      DeviceOrientation.portraitDown,
-    ]);
-    super.dispose();
-  }
-
-  String _formatDuration(Duration duration) {
-    final minutes = duration.inMinutes.remainder(60).toString().padLeft(2, '0');
-    final seconds = duration.inSeconds.remainder(60).toString().padLeft(2, '0');
-    final hours = duration.inHours;
-    if (hours > 0) {
-      return '$hours:$minutes:$seconds';
-    }
-    return '$minutes:$seconds';
-  }
-
-  void _togglePlayPause(PlayerState playerState) {
-    if (playerState == PlayerState.playing) {
-      _controller.pauseVideo();
-      WakelockPlus.disable();
-    } else {
-      _controller.playVideo();
-      WakelockPlus.enable();
-    }
-  }
-
-  void _seekRelative(Duration currentPosition, Duration duration, int seconds) {
-    final maxSecs = duration.inSeconds > 0 ? duration.inSeconds : 3600;
-    final newSeconds = (currentPosition.inSeconds + seconds).clamp(0, maxSecs).toDouble();
-    _controller.seekTo(seconds: newSeconds, allowSeekAhead: true);
+  Future<void> _openQuiz() async {
+    await pausePlayer();
+    if (!mounted) return;
+    await context.push(AppRoutes.quiz);
   }
 
   @override
@@ -130,170 +92,33 @@ class _LessonScreenState extends State<LessonScreen>
                         borderRadius: BorderRadius.circular(16),
                         child: Container(
                           color: Colors.black,
-                          child: Stack(
-                            children: [
-                              // 1. Native Youtube Player
-                              Positioned.fill(
-                                child: YoutubePlayer(
-                                  controller: _controller,
-                                ),
-                              ),
+                          child: YoutubePlayer(
+                            controller: _controller,
+                            builder: (context, player, controller) => Stack(
+                              children: [
+                                Positioned.fill(child: player),
 
-                              // 2. Invisible GestureDetector layer intercepting all direct clicks
-                              Positioned.fill(
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap: () {
-                                    setState(() {
-                                      _showControls = !_showControls;
-                                    });
-                                  },
-                                  child: Container(
-                                    color: Colors.transparent,
-                                  ),
-                                ),
-                              ),
-
-                              // 3. Custom Controls Overlay
-                              if (_showControls)
+                                // 2. Invisible GestureDetector layer intercepting all direct clicks
                                 Positioned.fill(
-                                  child: StreamBuilder<YoutubePlayerValue>(
-                                    stream: _controller.stream,
-                                    builder: (context, playerSnapshot) {
-                                      final playerState = _controller.value.playerState;
-                                      final isPlaying = playerState == PlayerState.playing;
-                                      final duration = _controller.metadata.duration;
-
-                                      return Container(
-                                        color: Colors.black.withValues(alpha: 0.45),
-                                        child: Column(
-                                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                          children: [
-                                            const SizedBox(height: 10),
-
-                                            // Center Playback Controls
-                                            StreamBuilder<YoutubeVideoState>(
-                                              stream: _controller.videoStateStream,
-                                              initialData: const YoutubeVideoState(),
-                                              builder: (context, videoSnapshot) {
-                                                final position = videoSnapshot.data?.position ?? Duration.zero;
-
-                                                return Row(
-                                                  mainAxisAlignment: MainAxisAlignment.center,
-                                                  children: [
-                                                    // Rewind 10s
-                                                    IconButton(
-                                                      iconSize: 36,
-                                                      icon: const Icon(
-                                                        Icons.replay_10_rounded,
-                                                        color: Colors.white,
-                                                      ),
-                                                      onPressed: () => _seekRelative(position, duration, -10),
-                                                    ),
-                                                    const SizedBox(width: 16),
-
-                                                    // Play / Pause Toggle
-                                                    GestureDetector(
-                                                      onTap: () => _togglePlayPause(playerState),
-                                                      child: Container(
-                                                        padding: const EdgeInsets.all(12),
-                                                        decoration: const BoxDecoration(
-                                                          color: Color(0xFF2BEE4B),
-                                                          shape: BoxShape.circle,
-                                                        ),
-                                                        child: Icon(
-                                                          isPlaying
-                                                              ? Icons.pause_rounded
-                                                              : Icons.play_arrow_rounded,
-                                                          color: Colors.black,
-                                                          size: 36,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                    const SizedBox(width: 16),
-
-                                                    // Forward 10s
-                                                    IconButton(
-                                                      iconSize: 36,
-                                                      icon: const Icon(
-                                                        Icons.forward_10_rounded,
-                                                        color: Colors.white,
-                                                      ),
-                                                      onPressed: () => _seekRelative(position, duration, 10),
-                                                    ),
-                                                  ],
-                                                );
-                                              },
-                                            ),
-
-                                            // Bottom Controls Bar (Time & Seek Slider)
-                                            StreamBuilder<YoutubeVideoState>(
-                                              stream: _controller.videoStateStream,
-                                              initialData: const YoutubeVideoState(),
-                                              builder: (context, videoSnapshot) {
-                                                final position = videoSnapshot.data?.position ?? Duration.zero;
-                                                final totalSeconds = duration.inSeconds > 0
-                                                    ? duration.inSeconds.toDouble()
-                                                    : 1.0;
-                                                final currentSeconds = position.inSeconds
-                                                    .clamp(0, totalSeconds.toInt())
-                                                    .toDouble();
-
-                                                return Padding(
-                                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                                  child: Row(
-                                                    children: [
-                                                      Text(
-                                                        _formatDuration(position),
-                                                        style: const TextStyle(
-                                                          color: Colors.white,
-                                                          fontSize: 12,
-                                                          fontWeight: FontWeight.w600,
-                                                        ),
-                                                      ),
-                                                      Expanded(
-                                                        child: SliderTheme(
-                                                          data: SliderTheme.of(context).copyWith(
-                                                            trackHeight: 3,
-                                                            thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                                                            overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
-                                                            activeTrackColor: const Color(0xFF2BEE4B),
-                                                            inactiveTrackColor: Colors.white30,
-                                                            thumbColor: const Color(0xFF2BEE4B),
-                                                          ),
-                                                          child: Slider(
-                                                            value: currentSeconds.clamp(0.0, totalSeconds),
-                                                            min: 0.0,
-                                                            max: totalSeconds,
-                                                            onChanged: (value) {
-                                                              _controller.seekTo(
-                                                                seconds: value,
-                                                                allowSeekAhead: true,
-                                                              );
-                                                            },
-                                                          ),
-                                                        ),
-                                                      ),
-                                                      Text(
-                                                        _formatDuration(duration),
-                                                        style: const TextStyle(
-                                                          color: Colors.white,
-                                                          fontSize: 12,
-                                                          fontWeight: FontWeight.w600,
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                );
-                                              },
-                                            ),
-                                          ],
-                                        ),
-                                      );
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () {
+                                      setState(() {
+                                        _showControls = !_showControls;
+                                      });
                                     },
+                                    child: Container(color: Colors.transparent),
                                   ),
                                 ),
-                            ],
+
+                                if (_showControls)
+                                  Positioned.fill(
+                                    child: _LessonControls(
+                                      controller: controller,
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -410,9 +235,7 @@ class _LessonScreenState extends State<LessonScreen>
                                       padding: const EdgeInsets.all(4),
                                       decoration: BoxDecoration(
                                         color: const Color(0xFFDCFCE7),
-                                        borderRadius: BorderRadius.circular(
-                                          20,
-                                        ),
+                                        borderRadius: BorderRadius.circular(20),
                                       ),
                                       child: const Icon(
                                         Icons.check,
@@ -473,9 +296,7 @@ class _LessonScreenState extends State<LessonScreen>
                                       padding: const EdgeInsets.all(4),
                                       decoration: BoxDecoration(
                                         color: const Color(0xFFFEE2E2),
-                                        borderRadius: BorderRadius.circular(
-                                          20,
-                                        ),
+                                        borderRadius: BorderRadius.circular(20),
                                       ),
                                       child: const Icon(
                                         Icons.close,
@@ -531,9 +352,7 @@ class _LessonScreenState extends State<LessonScreen>
                   width: double.infinity,
                   height: 56,
                   child: ElevatedButton(
-                    onPressed: () {
-                      context.push('/quiz');
-                    },
+                    onPressed: _openQuiz,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF2BEE4B),
                       foregroundColor: Colors.black,
@@ -563,6 +382,194 @@ class _LessonScreenState extends State<LessonScreen>
           ),
         ],
       ),
+    );
+  }
+}
+
+class _LessonControls extends StatefulWidget {
+  const _LessonControls({required this.controller});
+
+  final YoutubePlayerController controller;
+
+  @override
+  State<_LessonControls> createState() => _LessonControlsState();
+}
+
+class _LessonControlsState extends State<_LessonControls> {
+  double? _dragSeconds;
+
+  YoutubePlayerController get _controller => widget.controller;
+
+  Future<void> _togglePlayPause() async {
+    if (_controller.value.playerState == PlayerState.playing) {
+      await _controller.pauseVideo();
+    } else {
+      await _controller.playVideo();
+    }
+  }
+
+  Future<void> _seekRelative(
+    Duration position,
+    Duration duration,
+    int seconds,
+  ) async {
+    final maxSeconds = duration.inSeconds > 0 ? duration.inSeconds : 3600;
+    final target = (position.inSeconds + seconds).clamp(0, maxSeconds);
+    await _controller.seekTo(seconds: target.toDouble(), allowSeekAhead: true);
+  }
+
+  String _formatDuration(Duration duration) {
+    final minutes = duration.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final seconds = duration.inSeconds.remainder(60).toString().padLeft(2, '0');
+    final hours = duration.inHours;
+    return hours > 0 ? '$hours:$minutes:$seconds' : '$minutes:$seconds';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<YoutubePlayerValue>(
+      stream: _controller.stream,
+      builder: (context, playerSnapshot) {
+        if (_controller.value.hasError) {
+          return const ColoredBox(
+            color: Colors.black87,
+            child: Center(
+              child: Text(
+                AppStrings.videoUnavailable,
+                style: TextStyle(color: Colors.white),
+              ),
+            ),
+          );
+        }
+
+        final playerState = _controller.value.playerState;
+        final isPlaying = playerState == PlayerState.playing;
+        final duration = _controller.metadata.duration;
+        return StreamBuilder<YoutubeVideoState>(
+          stream: _controller.videoStateStream,
+          initialData: const YoutubeVideoState(),
+          builder: (context, videoSnapshot) {
+            final position = videoSnapshot.data?.position ?? Duration.zero;
+            final totalSeconds = duration.inSeconds > 0
+                ? duration.inSeconds.toDouble()
+                : 1.0;
+            final streamSeconds = position.inSeconds
+                .clamp(0, totalSeconds.toInt())
+                .toDouble();
+            final currentSeconds = _dragSeconds ?? streamSeconds;
+            final displayedPosition = Duration(seconds: currentSeconds.round());
+
+            return ColoredBox(
+              color: Colors.black.withValues(alpha: 0.45),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      IconButton(
+                        iconSize: 36,
+                        icon: const Icon(
+                          Icons.replay_10_rounded,
+                          color: Colors.white,
+                        ),
+                        onPressed: () => _seekRelative(position, duration, -10),
+                      ),
+                      const SizedBox(width: 16),
+                      GestureDetector(
+                        onTap: _togglePlayPause,
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: const BoxDecoration(
+                            color: Color(0xFF2BEE4B),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            isPlaying
+                                ? Icons.pause_rounded
+                                : Icons.play_arrow_rounded,
+                            color: Colors.black,
+                            size: 36,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      IconButton(
+                        iconSize: 36,
+                        icon: const Icon(
+                          Icons.forward_10_rounded,
+                          color: Colors.white,
+                        ),
+                        onPressed: () => _seekRelative(position, duration, 10),
+                      ),
+                    ],
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    child: Row(
+                      children: [
+                        Text(
+                          _formatDuration(displayedPosition),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Expanded(
+                          child: SliderTheme(
+                            data: SliderTheme.of(context).copyWith(
+                              trackHeight: 3,
+                              thumbShape: const RoundSliderThumbShape(
+                                enabledThumbRadius: 6,
+                              ),
+                              overlayShape: const RoundSliderOverlayShape(
+                                overlayRadius: 12,
+                              ),
+                              activeTrackColor: const Color(0xFF2BEE4B),
+                              inactiveTrackColor: Colors.white30,
+                              thumbColor: const Color(0xFF2BEE4B),
+                            ),
+                            child: Slider(
+                              value: currentSeconds.clamp(0.0, totalSeconds),
+                              min: 0,
+                              max: totalSeconds,
+                              onChanged: (value) {
+                                setState(() => _dragSeconds = value);
+                              },
+                              onChangeEnd: (value) async {
+                                await _controller.seekTo(
+                                  seconds: value,
+                                  allowSeekAhead: true,
+                                );
+                                if (mounted) {
+                                  setState(() => _dragSeconds = null);
+                                }
+                              },
+                            ),
+                          ),
+                        ),
+                        Text(
+                          _formatDuration(duration),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
     );
   }
 }

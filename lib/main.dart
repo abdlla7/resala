@@ -9,6 +9,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'blocs/auth/auth_bloc.dart';
 import 'blocs/settings/settings_cubit.dart';
@@ -17,6 +18,7 @@ import 'blocs/subscription/subscription_cubit.dart';
 import 'constants/app_strings.dart';
 import 'firebase_options.dart';
 import 'router/app_router.dart';
+import 'services/firebase_auth_repository.dart';
 import 'services/firestore_service.dart';
 import 'core/utils/error_handler.dart';
 
@@ -61,18 +63,14 @@ Future<void> main() async {
     return true;
   };
 
-  // Initialise settings (loads theme preference from SharedPreferences).
-  final settingsCubit = SettingsCubit();
-  await settingsCubit.loadSettings();
-
-  // Create AuthBloc and immediately kick off the cold-start auth check.
-  final authBloc = AuthBloc()..add(const CheckAuthStatusRequested());
-
-  // SubscriptionCubit is global so the dashboard banner AND the playlist
-  // locking guards share one cubit instance without prop-drilling.
-  final subscriptionCubit = SubscriptionCubit(
-    firestoreService: FirestoreService(),
-  );
+  final preferences = await SharedPreferences.getInstance();
+  final settingsCubit = SettingsCubit(preferences: preferences)..loadSettings();
+  final firestoreService = FirestoreService();
+  final authBloc = AuthBloc(
+    authRepository: FirebaseAuthRepository(),
+    userRepository: firestoreService,
+  )..add(const CheckAuthStatusRequested());
+  final subscriptionCubit = SubscriptionCubit(repository: firestoreService);
 
   // Build the router — holds a reference to authBloc for the redirect guard.
   final router = createRouter(authBloc);
@@ -90,6 +88,7 @@ Future<void> main() async {
         authBloc: authBloc,
         subscriptionCubit: subscriptionCubit,
         settingsCubit: settingsCubit,
+        router: router,
         child: ResalaApp(router: router),
       ),
     ),
@@ -113,12 +112,14 @@ class _AppLifecycle extends StatefulWidget {
     required this.authBloc,
     required this.subscriptionCubit,
     required this.settingsCubit,
+    required this.router,
     required this.child,
   });
 
   final AuthBloc authBloc;
   final SubscriptionCubit subscriptionCubit;
   final SettingsCubit settingsCubit;
+  final GoRouter router;
   final Widget child;
 
   @override
@@ -145,6 +146,7 @@ class _AppLifecycleState extends State<_AppLifecycle> {
   @override
   void dispose() {
     _authSubscription.cancel();
+    widget.router.dispose();
     // Close all manually-instantiated blocs/cubits that were provided via
     // BlocProvider.value (which does NOT auto-close them).
     widget.authBloc.close();
@@ -268,7 +270,6 @@ class _FirebaseErrorScreen extends StatelessWidget {
   }
 }
 
-
 // -----------------------------------------------------------------------------
 // Global Error UI (Replaces Red Screen of Death)
 // -----------------------------------------------------------------------------
@@ -290,10 +291,14 @@ class _GlobalErrorWidget extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Icon(Icons.error_outline_rounded, color: Colors.amber, size: 64),
+                const Icon(
+                  Icons.error_outline_rounded,
+                  color: Colors.amber,
+                  size: 64,
+                ),
                 const SizedBox(height: 16),
                 const Text(
-                  '?????? ??? ??? ??? ????? ?? ??? ??????.',
+                  AppStrings.unexpectedErrorTitle,
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
@@ -308,13 +313,19 @@ class _GlobalErrorWidget extends StatelessWidget {
                       context,
                       error: details.exceptionAsString(),
                       stackTrace: details.stack,
-                      customTitle: '?????? ??? ??????',
+                      customTitle: AppStrings.errorDetailsTitle,
                     );
                   },
-                  icon: const Icon(Icons.bug_report_rounded, color: Colors.black87),
+                  icon: const Icon(
+                    Icons.bug_report_rounded,
+                    color: Colors.black87,
+                  ),
                   label: const Text(
-                    '??? ?????? ?????',
-                    style: TextStyle(color: Colors.black87, fontWeight: FontWeight.bold),
+                    AppStrings.viewErrorDetails,
+                    style: TextStyle(
+                      color: Colors.black87,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.amber,

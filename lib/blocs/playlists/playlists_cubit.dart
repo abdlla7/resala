@@ -16,8 +16,8 @@ part 'playlists_state.dart';
 /// one without changes here.
 class PlaylistsCubit extends Cubit<PlaylistsState> {
   PlaylistsCubit({required PlaylistsRepository repository})
-      : _repository = repository,
-        super(const PlaylistsInitial());
+    : _repository = repository,
+      super(const PlaylistsInitial());
 
   final PlaylistsRepository _repository;
 

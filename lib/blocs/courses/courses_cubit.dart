@@ -14,8 +14,8 @@ part 'courses_state.dart';
 /// Firestore-backed repository without touching this file.
 class CoursesCubit extends Cubit<CoursesState> {
   CoursesCubit({required CoursesRepository repository})
-      : _repository = repository,
-        super(const CoursesInitial());
+    : _repository = repository,
+      super(const CoursesInitial());
 
   final CoursesRepository _repository;
 

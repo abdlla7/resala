@@ -57,9 +57,9 @@ class _RedeemCodeSheetState extends State<_RedeemCodeSheet> {
     if (authState is! Authenticated) return;
 
     await context.read<SubscriptionCubit>().redeemCode(
-          user: authState.user,
-          code: _codeController.text,
-        );
+      user: authState.user,
+      code: _codeController.text,
+    );
   }
 
   @override
@@ -70,9 +70,9 @@ class _RedeemCodeSheetState extends State<_RedeemCodeSheet> {
     return BlocConsumer<SubscriptionCubit, SubscriptionState>(
       listener: (context, state) {
         if (state is SubscriptionActive) {
-          // Close the sheet and return success.
+          final messenger = ScaffoldMessenger.of(context);
           Navigator.of(context).pop(true);
-          ScaffoldMessenger.of(context).showSnackBar(
+          messenger.showSnackBar(
             SnackBar(
               backgroundColor: Colors.green.shade600,
               content: Text(
@@ -93,8 +93,7 @@ class _RedeemCodeSheetState extends State<_RedeemCodeSheet> {
               ),
             ),
           );
-          // Reset to initial so the failure doesn't linger.
-          context.read<SubscriptionCubit>().reset();
+          // The cubit restores the previous subscription status after errors.
         }
       },
       builder: (context, state) {
@@ -105,8 +104,9 @@ class _RedeemCodeSheetState extends State<_RedeemCodeSheet> {
           child: Container(
             decoration: BoxDecoration(
               color: theme.scaffoldBackgroundColor,
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(24)),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(24),
+              ),
             ),
             child: SafeArea(
               top: false,
@@ -138,8 +138,9 @@ class _RedeemCodeSheetState extends State<_RedeemCodeSheet> {
                             Container(
                               padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
-                                color: theme.colorScheme.primary
-                                    .withValues(alpha: 0.12),
+                                color: theme.colorScheme.primary.withValues(
+                                  alpha: 0.12,
+                                ),
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Icon(
@@ -188,12 +189,15 @@ class _RedeemCodeSheetState extends State<_RedeemCodeSheet> {
                           inputFormatters: [
                             UpperCaseTextFormatter(),
                             FilteringTextInputFormatter.allow(
-                                RegExp(r'[A-Z0-9\-]')),
+                              RegExp(r'[A-Z0-9\-]'),
+                            ),
                           ],
                           decoration: InputDecoration(
                             labelText: AppStrings.scratchCodeLabel,
                             hintText: 'XXXX-XXXX-XXXX',
-                            prefixIcon: const Icon(Icons.confirmation_number_outlined),
+                            prefixIcon: const Icon(
+                              Icons.confirmation_number_outlined,
+                            ),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
@@ -264,6 +268,5 @@ class UpperCaseTextFormatter extends TextInputFormatter {
   TextEditingValue formatEditUpdate(
     TextEditingValue oldValue,
     TextEditingValue newValue,
-  ) =>
-      newValue.copyWith(text: newValue.text.toUpperCase());
+  ) => newValue.copyWith(text: newValue.text.toUpperCase());
 }

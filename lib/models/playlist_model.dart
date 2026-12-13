@@ -6,6 +6,8 @@ import 'package:equatable/equatable.dart';
 
 /// A single YouTube video within a playlist.
 class VideoModel extends Equatable {
+  static final _videoIdPattern = RegExp(r'^[A-Za-z0-9_-]{11}$');
+
   const VideoModel({
     required this.title,
     required this.url,
@@ -30,15 +32,22 @@ class VideoModel extends Equatable {
   String get videoId {
     final uri = Uri.tryParse(url);
     if (uri == null) return '';
-    // Standard watch URL
-    if (uri.queryParameters.containsKey('v')) {
-      return uri.queryParameters['v']!;
+    final host = uri.host.toLowerCase();
+    String? id;
+    if (host == 'youtu.be' && uri.pathSegments.isNotEmpty) {
+      id = uri.pathSegments.first;
+    } else if (host == 'youtube.com' || host.endsWith('.youtube.com')) {
+      if (uri.path == '/watch') {
+        id = uri.queryParameters['v'];
+      } else if (uri.pathSegments.length >= 2 &&
+          const {'embed', 'shorts', 'live'}.contains(uri.pathSegments.first)) {
+        id = uri.pathSegments[1];
+      }
     }
-    // Short URL (youtu.be)
-    if (uri.host == 'youtu.be' && uri.pathSegments.isNotEmpty) {
-      return uri.pathSegments.first;
+    if (id == null || !_videoIdPattern.hasMatch(id)) {
+      return '';
     }
-    return '';
+    return id;
   }
 
   /// Formats [durationSeconds] as `h:mm:ss` (when ≥ 1 hour) or `mm:ss`.
@@ -53,10 +62,10 @@ class VideoModel extends Equatable {
   // ── Deserialisation ────────────────────────────────────────────────────────
 
   factory VideoModel.fromJson(Map<String, dynamic> json) => VideoModel(
-        title: (json['title'] as String?) ?? '',
-        url: (json['url'] as String?) ?? '',
-        durationSeconds: (json['duration'] as num?)?.toInt() ?? 0,
-      );
+    title: (json['title'] as String?) ?? '',
+    url: (json['url'] as String?) ?? '',
+    durationSeconds: (json['duration'] as num?)?.toInt() ?? 0,
+  );
 
   @override
   List<Object?> get props => [title, url, durationSeconds];
@@ -130,5 +139,11 @@ class PlaylistModel extends Equatable {
   }
 
   @override
-  List<Object?> get props => [playlistTitle, playlistUrl, grade];
+  List<Object?> get props => [
+    playlistTitle,
+    playlistUrl,
+    videosCount,
+    grade,
+    videos,
+  ];
 }

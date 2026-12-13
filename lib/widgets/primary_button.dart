@@ -29,7 +29,9 @@ class PrimaryButton extends StatelessWidget {
             context,
           ).colorScheme.onPrimary.withValues(alpha: 0.6),
           elevation: 2,
-          shadowColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.4),
+          shadowColor: Theme.of(
+            context,
+          ).colorScheme.primary.withValues(alpha: 0.4),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),

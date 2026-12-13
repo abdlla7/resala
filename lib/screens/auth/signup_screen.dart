@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../blocs/auth/auth_bloc.dart';
 import '../../constants/app_strings.dart';
+import '../../router/app_routes.dart';
 import '../../widgets/custom_text_field.dart';
 import '../../widgets/primary_button.dart';
 
@@ -32,8 +33,7 @@ class _SignupScreenState extends State<SignupScreen> {
     // NOTE: Email/password signup is superseded by Google Sign-In.
     // This screen is no longer routed to but is kept for reference.
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-          content: Text('يرجى استخدام تسجيل الدخول بحساب Google.')),
+      const SnackBar(content: Text('يرجى استخدام تسجيل الدخول بحساب Google.')),
     );
   }
 
@@ -42,7 +42,7 @@ class _SignupScreenState extends State<SignupScreen> {
     return BlocConsumer<AuthBloc, AuthState>(
       listener: (context, state) {
         if (state is Authenticated) {
-          context.go('/dashboard');
+          context.go(AppRoutes.dashboard);
         } else if (state is AuthFailure) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -66,7 +66,7 @@ class _SignupScreenState extends State<SignupScreen> {
                     children: [
                       IconButton(
                         icon: const Icon(Icons.arrow_back),
-                        onPressed: () => context.go('/'),
+                        onPressed: () => context.go(AppRoutes.welcome),
                       ),
                     ],
                   ),
@@ -83,10 +83,9 @@ class _SignupScreenState extends State<SignupScreen> {
                             width: 64,
                             height: 64,
                             decoration: BoxDecoration(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .primary
-                                  .withValues(alpha: 0.2),
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.primary.withValues(alpha: 0.2),
                               shape: BoxShape.circle,
                             ),
                             child: Icon(
@@ -115,10 +114,9 @@ class _SignupScreenState extends State<SignupScreen> {
                             AppStrings.joinCommunitySubtitle,
                             style: TextStyle(
                               fontSize: 16,
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurface
-                                  .withValues(alpha: 0.7),
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurface.withValues(alpha: 0.7),
                             ),
                             textAlign: TextAlign.center,
                           ),
@@ -172,19 +170,18 @@ class _SignupScreenState extends State<SignupScreen> {
                               Text(
                                 AppStrings.alreadyHaveAccount,
                                 style: TextStyle(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onSurface
+                                  color: Theme.of(context).colorScheme.onSurface
                                       .withValues(alpha: 0.7),
                                 ),
                               ),
                               GestureDetector(
-                                onTap: () => context.go('/login'),
+                                onTap: () => context.go(AppRoutes.welcome),
                                 child: Text(
                                   AppStrings.logIn,
                                   style: TextStyle(
-                                    color:
-                                        Theme.of(context).colorScheme.primary,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.primary,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),

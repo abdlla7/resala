@@ -1,7 +1,7 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../blocs/auth/auth_bloc.dart';
 import '../../blocs/settings/settings_cubit.dart';
 import '../../blocs/settings/settings_state.dart';
@@ -17,15 +17,14 @@ class SettingsScreen extends StatelessWidget {
     return BlocListener<AuthBloc, AuthState>(
       listener: (context, state) {
         if (state is Unauthenticated) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(AppStrings.signedOut)),
-          );
-          context.go('/login');
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(AppStrings.signedOut)));
+          // The router owns the signed-out redirect.
         } else if (state is AuthFailure) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content:
-                  Text('${AppStrings.signOutFailed}: ${state.message}'),
+              content: Text('${AppStrings.signOutFailed}: ${state.message}'),
             ),
           );
         }
@@ -53,7 +52,7 @@ class SettingsScreen extends StatelessWidget {
           padding: const EdgeInsets.all(20),
           child: Column(
             children: [
-              _ProfileSection(),
+              const _ProfileSection(),
               const SizedBox(height: 32),
               const _AppearanceSection(),
               const SizedBox(height: 32),
@@ -61,15 +60,16 @@ class SettingsScreen extends StatelessWidget {
               const SizedBox(height: 32),
               const _SupportSection(),
               const SizedBox(height: 32),
+              const _LegalSection(),
+              const SizedBox(height: 32),
               const _SignOutButton(),
               const SizedBox(height: 24),
               Text(
-                '${AppStrings.version} 2.4.1 (Build 8902)',
+                '${AppStrings.version} 1.0.0 (Build 2)',
                 style: TextStyle(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurface
-                      .withValues(alpha: 0.5),
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.onSurface.withValues(alpha: 0.5),
                   fontWeight: FontWeight.w500,
                 ),
               ),
@@ -83,68 +83,76 @@ class SettingsScreen extends StatelessWidget {
 }
 
 class _ProfileSection extends StatelessWidget {
-  _ProfileSection();
-  final user = FirebaseAuth.instance.currentUser;
+  const _ProfileSection();
 
   @override
   Widget build(BuildContext context) {
-    final photoUrl = user?.photoURL;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Theme.of(context).shadowColor.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 30,
-            backgroundColor:
-                Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
-            backgroundImage:
-                photoUrl != null ? NetworkImage(photoUrl) : null,
-            child: photoUrl == null
-                ? Icon(
-                    Icons.person,
-                    color: Theme.of(context).colorScheme.primary,
-                    size: 32,
-                  )
-                : null,
-          ),
-          const SizedBox(width: 16),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                user?.displayName ?? 'ضيف',
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
+    return BlocBuilder<AuthBloc, AuthState>(
+      builder: (context, state) {
+        final user = state is Authenticated ? state.user : null;
+        final photoUrl = user?.photoUrl;
+        return Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Theme.of(context).cardColor,
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [
+              BoxShadow(
+                color: Theme.of(context).shadowColor.withValues(alpha: 0.05),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
               ),
-              const SizedBox(height: 4),
-              Text(
-                AppStrings.fieldCoordinator,
-                style: TextStyle(
-                  fontSize: 14,
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurface
-                      .withValues(alpha: 0.6),
-                  fontWeight: FontWeight.w500,
+            ],
+          ),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 30,
+                backgroundColor: Theme.of(
+                  context,
+                ).colorScheme.primary.withValues(alpha: 0.1),
+                backgroundImage: photoUrl != null
+                    ? NetworkImage(photoUrl)
+                    : null,
+                child: photoUrl == null
+                    ? Icon(
+                        Icons.person,
+                        color: Theme.of(context).colorScheme.primary,
+                        size: 32,
+                      )
+                    : null,
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      user?.fullName ?? 'ضيف',
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      AppStrings.fieldCoordinator,
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.onSurface.withValues(alpha: 0.6),
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -162,8 +170,7 @@ class _AppearanceSection extends StatelessWidget {
           children: [
             Text(
               AppStrings.appearance,
-              style: const TextStyle(
-                  fontSize: 18, fontWeight: FontWeight.bold),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 16),
             Row(
@@ -201,16 +208,15 @@ class _AppearanceSection extends StatelessWidget {
             const SizedBox(height: 24),
             // Dark Mode Toggle
             Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: BoxDecoration(
                 color: Theme.of(context).cardColor,
                 borderRadius: BorderRadius.circular(16),
                 boxShadow: [
                   BoxShadow(
-                    color: Theme.of(context)
-                        .shadowColor
-                        .withValues(alpha: 0.05),
+                    color: Theme.of(
+                      context,
+                    ).shadowColor.withValues(alpha: 0.05),
                     blurRadius: 10,
                     offset: const Offset(0, 4),
                   ),
@@ -224,10 +230,9 @@ class _AppearanceSection extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .primary
-                              .withValues(alpha: 0.1),
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.primary.withValues(alpha: 0.1),
                           shape: BoxShape.circle,
                         ),
                         child: Icon(
@@ -249,8 +254,7 @@ class _AppearanceSection extends StatelessWidget {
                   Switch(
                     value: settings.isDarkMode,
                     onChanged: (_) => cubit.toggleBrightness(),
-                    activeThumbColor:
-                        Theme.of(context).colorScheme.primary,
+                    activeThumbColor: Theme.of(context).colorScheme.primary,
                   ),
                 ],
               ),
@@ -368,10 +372,7 @@ class _ThemeCard extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             child: Text(
               title,
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 14,
-              ),
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
             ),
           ),
         ],
@@ -393,8 +394,7 @@ class _GeneralSection extends StatelessWidget {
           children: [
             Text(
               AppStrings.general,
-              style: const TextStyle(
-                  fontSize: 18, fontWeight: FontWeight.bold),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 16),
             Container(
@@ -403,9 +403,9 @@ class _GeneralSection extends StatelessWidget {
                 borderRadius: BorderRadius.circular(20),
                 boxShadow: [
                   BoxShadow(
-                    color: Theme.of(context)
-                        .shadowColor
-                        .withValues(alpha: 0.05),
+                    color: Theme.of(
+                      context,
+                    ).shadowColor.withValues(alpha: 0.05),
                     blurRadius: 10,
                     offset: const Offset(0, 4),
                   ),
@@ -421,8 +421,7 @@ class _GeneralSection extends StatelessWidget {
                     trailing: Switch(
                       value: settings.notificationsEnabled,
                       onChanged: (_) => cubit.toggleNotifications(),
-                      activeThumbColor:
-                          Theme.of(context).colorScheme.primary,
+                      activeThumbColor: Theme.of(context).colorScheme.primary,
                     ),
                   ),
                   const Divider(height: 1, indent: 60, endIndent: 20),
@@ -434,8 +433,7 @@ class _GeneralSection extends StatelessWidget {
                     trailing: Switch(
                       value: settings.downloadOfflineEnabled,
                       onChanged: (_) => cubit.toggleDownloadOffline(),
-                      activeThumbColor:
-                          Theme.of(context).colorScheme.primary,
+                      activeThumbColor: Theme.of(context).colorScheme.primary,
                     ),
                   ),
                 ],
@@ -514,8 +512,7 @@ class _SupportSection extends StatelessWidget {
                   size: 16,
                   color: Colors.grey[400],
                 ),
-                onTap: () =>
-                    _showComingSoon(context, AppStrings.reportIssue),
+                onTap: () => _showComingSoon(context, AppStrings.reportIssue),
               ),
             ],
           ),
@@ -561,6 +558,60 @@ class _SettingsTile extends StatelessWidget {
   }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Legal section — Privacy Policy permanent access
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _LegalSection extends StatelessWidget {
+  const _LegalSection();
+
+  Future<void> _openPrivacyPolicy() async {
+    final uri = Uri.parse(AppStrings.privacyPolicyUrl);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          AppStrings.legalSection,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 16),
+        Container(
+          decoration: BoxDecoration(
+            color: Theme.of(context).cardColor,
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.05),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: _SettingsTile(
+            icon: Icons.privacy_tip_outlined,
+            iconColor: const Color(0xFF6366F1), // indigo — conveys trust/legal
+            iconBgColor: const Color(0xFF6366F1).withValues(alpha: 0.1),
+            title: AppStrings.privacyPolicy,
+            trailing: Icon(
+              Icons.arrow_forward_ios,
+              size: 16,
+              color: Colors.grey[400],
+            ),
+            onTap: _openPrivacyPolicy,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _SignOutButton extends StatelessWidget {
   const _SignOutButton();
 
@@ -583,8 +634,7 @@ class _SignOutButton extends StatelessWidget {
             decoration: BoxDecoration(
               color: Theme.of(context).cardColor,
               borderRadius: BorderRadius.circular(16),
-              border:
-                  Border.all(color: Colors.red.withValues(alpha: 0.1)),
+              border: Border.all(color: Colors.red.withValues(alpha: 0.1)),
               boxShadow: [
                 BoxShadow(
                   color: Colors.red.withValues(alpha: 0.05),

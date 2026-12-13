@@ -16,123 +16,93 @@ import '../screens/learning/quiz_screen.dart';
 import '../screens/playlists/playlist_detail_screen.dart';
 import '../screens/settings/settings_screen.dart';
 import '../screens/welcome_screen.dart';
+import 'app_routes.dart';
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Router factory
-// ─────────────────────────────────────────────────────────────────────────────
+String? redirectForAuthState({
+  required AuthState authState,
+  required String location,
+}) {
+  final isOnAuthPage = location == AppRoutes.welcome;
+  final isOnProfilePage = location == AppRoutes.completeProfile;
 
-/// Creates the app's [GoRouter] wired to [authBloc].
-///
-/// The router listens to the bloc's stream and re-evaluates the redirect
-/// guard every time [AuthBloc] emits a new state, so navigation is fully
-/// driven by the auth state machine.
-GoRouter createRouter(AuthBloc authBloc) {
+  if (authState is AuthInitial || authState is AuthLoading) return null;
+  if (authState is Unauthenticated) {
+    return isOnAuthPage ? null : AppRoutes.welcome;
+  }
+  if (authState is AuthFailure) return null;
+  if (authState is ProfileIncomplete ||
+      authState is SiblingChoiceNeeded ||
+      authState is NewStudentFormReady) {
+    return isOnProfilePage ? null : AppRoutes.completeProfile;
+  }
+  if (authState is Authenticated && (isOnAuthPage || isOnProfilePage)) {
+    return AppRoutes.dashboard;
+  }
+  return null;
+}
+
+GoRouter createRouter(
+  AuthBloc authBloc, {
+  PlaylistsRepository? playlistsRepository,
+}) {
+  final repository = playlistsRepository ?? LocalPlaylistsRepository();
+
   return GoRouter(
-    initialLocation: '/',
-
-    // Refresh the router whenever AuthBloc emits a new state.
+    initialLocation: AppRoutes.welcome,
     refreshListenable: _BlocListenerNotifier(stream: authBloc.stream),
-
-    // ── Auth guard ───────────────────────────────────────────────────────────
-    redirect: (context, routerState) {
-      final authState = authBloc.state;
-      final location = routerState.matchedLocation;
-
-      final isOnAuthPage = location == '/';
-      final isOnProfilePage = location == '/complete-profile';
-
-      // While the bloc is initialising / loading, stay put.
-      if (authState is AuthInitial || authState is AuthLoading) {
-        return null;
-      }
-
-      // No user → force to welcome screen.
-      if (authState is Unauthenticated || authState is AuthFailure) {
-        return isOnAuthPage ? null : '/';
-      }
-
-      // Authenticated but profile not complete (any of the 3 phases) → force to /complete-profile.
-      if (authState is ProfileIncomplete ||
-          authState is SiblingChoiceNeeded ||
-          authState is NewStudentFormReady) {
-        return isOnProfilePage ? null : '/complete-profile';
-      }
-
-      // Fully authenticated → don't let them see the auth / profile screens.
-      if (authState is Authenticated) {
-        if (isOnAuthPage || isOnProfilePage) return '/dashboard';
-        return null;
-      }
-
-      return null;
-    },
-
-    // ── Routes ───────────────────────────────────────────────────────────────
+    redirect: (context, routerState) => redirectForAuthState(
+      authState: authBloc.state,
+      location: routerState.matchedLocation,
+    ),
     routes: [
       GoRoute(
-        path: '/',
+        path: AppRoutes.welcome,
         builder: (context, state) => const WelcomeScreen(),
       ),
       GoRoute(
-        path: '/complete-profile',
+        path: AppRoutes.completeProfile,
         builder: (context, state) => const CompleteProfileScreen(),
       ),
       GoRoute(
-        path: '/dashboard',
-        builder: (context, state) {
-          // PlaylistsCubit is scoped to the /dashboard route so it's
-          // automatically disposed when the user navigates away.
-          // Swap LocalPlaylistsRepository for a network/Firestore
-          // implementation here — zero widget changes required.
-          return BlocProvider(
-            create: (_) => PlaylistsCubit(
-              repository: LocalPlaylistsRepository(),
-            ),
-            child: const DashboardScreen(),
-          );
-        },
+        path: AppRoutes.dashboard,
+        builder: (context, state) => BlocProvider(
+          create: (_) => PlaylistsCubit(repository: repository),
+          child: const DashboardScreen(),
+        ),
       ),
       GoRoute(
-        path: '/playlist-detail',
-        // The PlaylistModel is passed via GoRouter's `extra` parameter.
-        // Usage: context.push('/playlist-detail', extra: playlistModel);
-        builder: (context, state) {
-          final playlist = state.extra as PlaylistModel;
-          return PlaylistDetailScreen(playlist: playlist);
-        },
+        path: AppRoutes.playlistDetail,
+        redirect: (context, state) =>
+            state.extra is PlaylistModel ? null : AppRoutes.dashboard,
+        builder: (context, state) =>
+            PlaylistDetailScreen(playlist: state.extra! as PlaylistModel),
       ),
       GoRoute(
-        path: '/learning-path',
+        path: AppRoutes.learningPath,
         builder: (context, state) => const LearningPathScreen(),
       ),
       GoRoute(
-        path: '/quiz',
+        path: AppRoutes.quiz,
         builder: (context, state) => const QuizScreen(),
       ),
       GoRoute(
-        path: '/settings',
+        path: AppRoutes.settings,
         builder: (context, state) => const SettingsScreen(),
       ),
       GoRoute(
-        path: '/lesson',
+        path: AppRoutes.lesson,
         builder: (context, state) => const LessonScreen(),
       ),
     ],
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// ChangeNotifier adapter for BLoC streams
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// Converts any [Stream] into a [ChangeNotifier] so GoRouter's
-/// [refreshListenable] can react to BLoC state changes.
 class _BlocListenerNotifier extends ChangeNotifier {
-  _BlocListenerNotifier({required Stream<dynamic> stream}) {
+  _BlocListenerNotifier({required Stream<AuthState> stream}) {
     _subscription = stream.listen((_) => notifyListeners());
   }
 
-  late final StreamSubscription<dynamic> _subscription;
+  late final StreamSubscription<AuthState> _subscription;
 
   @override
   void dispose() {

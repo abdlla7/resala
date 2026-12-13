@@ -58,19 +58,24 @@ class CustomTextField extends StatelessWidget {
             decoration: InputDecoration(
               hintText: placeholder,
               hintStyle: TextStyle(
-                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.4),
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.4),
               ),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 16,
+              ),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(
-                  color: Theme.of(context).dividerColor,
-                ),
+                borderSide: BorderSide(color: Theme.of(context).dividerColor),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
                 borderSide: BorderSide(
-                  color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3), // From HTML
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.primary.withValues(alpha: 0.3), // From HTML
                 ),
               ),
               focusedBorder: OutlineInputBorder(
@@ -81,7 +86,10 @@ class CustomTextField extends StatelessWidget {
                 ),
               ),
               suffixIcon: suffixIcon != null
-                  ? Icon(suffixIcon, color: Theme.of(context).colorScheme.primary)
+                  ? Icon(
+                      suffixIcon,
+                      color: Theme.of(context).colorScheme.primary,
+                    )
                   : null,
             ),
           ),

@@ -3,12 +3,29 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../constants/app_strings.dart';
+import '../../router/app_routes.dart';
 
 class LearningPathScreen extends StatelessWidget {
-  const LearningPathScreen({super.key});
+  const LearningPathScreen({super.key, this.content});
+
+  /// Optional overrides used by the presentation/demo entrypoint so the screen
+  /// can be captured with on-brand copy. Production omits this.
+  final LearningPathContent? content;
+
+  static const _defaultHeaderImage =
+      'https://lh3.googleusercontent.com/aida-public/AB6AXuAOBLPGiEvXBij1PppCS2ikUMyhII6YA_lfM_hRN5LrwaDnZcrYl7P5556gcJw2KCFXVwyC-T-h4SyFhMizuSSc8Xfk0XHeFO7Kk25Wtc8fWS4DKHs8HIO6EbjhEyAf9R3nf-649Am7GfiKOD3S-DdqQ-iUjmB6CYa_8ZZ2bWfmr3rNvXxc8jMraIFPMgsvrB_tDgoNv2Sr62CvcJEassNyQx4Wd8dMugTPNvn7XYYwy1epA8GDJI_5MlcC39P4XSArb2NYnbmJtA';
 
   @override
   Widget build(BuildContext context) {
+    const completedLevels = 2;
+    const totalLevels = 5;
+    const progress = completedLevels / totalLevels;
+    final headerImageUrl = content?.headerImageUrl ?? _defaultHeaderImage;
+    final trackLabel = content?.trackLabel ?? AppStrings.volunteerTrack;
+    final headline = content?.headline ?? AppStrings.disasterReliefBasics;
+    final description =
+        content?.description ?? AppStrings.disasterReliefDescription;
+
     return Scaffold(
       body: SafeArea(
         child: Column(
@@ -19,7 +36,13 @@ class LearningPathScreen extends StatelessWidget {
               child: Row(
                 children: [
                   IconButton(
-                    onPressed: () => context.go('/dashboard'),
+                    onPressed: () {
+                      if (context.canPop()) {
+                        context.pop();
+                      } else {
+                        context.go(AppRoutes.dashboard);
+                      }
+                    },
                     icon: const Icon(Icons.arrow_back),
                   ),
                   Expanded(
@@ -49,10 +72,8 @@ class LearningPathScreen extends StatelessWidget {
                         height: 200,
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(16),
-                          image: const DecorationImage(
-                            image: NetworkImage(
-                              'https://lh3.googleusercontent.com/aida-public/AB6AXuAOBLPGiEvXBij1PppCS2ikUMyhII6YA_lfM_hRN5LrwaDnZcrYl7P5556gcJw2KCFXVwyC-T-h4SyFhMizuSSc8Xfk0XHeFO7Kk25Wtc8fWS4DKHs8HIO6EbjhEyAf9R3nf-649Am7GfiKOD3S-DdqQ-iUjmB6CYa_8ZZ2bWfmr3rNvXxc8jMraIFPMgsvrB_tDgoNv2Sr62CvcJEassNyQx4Wd8dMugTPNvn7XYYwy1epA8GDJI_5MlcC39P4XSArb2NYnbmJtA',
-                            ),
+                          image: DecorationImage(
+                            image: NetworkImage(headerImageUrl),
                             fit: BoxFit.cover,
                           ),
                         ),
@@ -86,7 +107,7 @@ class LearningPathScreen extends StatelessWidget {
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
-                                  AppStrings.volunteerTrack,
+                                  trackLabel,
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontSize: 12,
@@ -111,7 +132,7 @@ class LearningPathScreen extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            AppStrings.disasterReliefBasics,
+                            headline,
                             style: GoogleFonts.lexend(
                               fontSize: 24,
                               fontWeight: FontWeight.bold,
@@ -119,7 +140,7 @@ class LearningPathScreen extends StatelessWidget {
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            AppStrings.disasterReliefDescription,
+                            description,
                             style: TextStyle(
                               fontSize: 14,
                               color: Theme.of(
@@ -155,13 +176,16 @@ class LearningPathScreen extends StatelessWidget {
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Text(
-                                  AppStrings.levelsComplete('3', '8'),
+                                  AppStrings.levelsComplete(
+                                    '$completedLevels',
+                                    '$totalLevels',
+                                  ),
                                   style: const TextStyle(
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
-                                const Text(
-                                  '35%',
+                                Text(
+                                  '${(progress * 100).round()}%',
                                   style: TextStyle(
                                     color: Color(0xFF2BEE4B),
                                     fontWeight: FontWeight.bold,
@@ -172,8 +196,8 @@ class LearningPathScreen extends StatelessWidget {
                             const SizedBox(height: 8),
                             ClipRRect(
                               borderRadius: BorderRadius.circular(4),
-                              child: const LinearProgressIndicator(
-                                value: 0.35,
+                              child: LinearProgressIndicator(
+                                value: progress,
                                 minHeight: 8,
                                 backgroundColor: Color(0xFFEEEEEE),
                                 valueColor: AlwaysStoppedAnimation<Color>(
@@ -229,7 +253,7 @@ class LearningPathScreen extends StatelessWidget {
                               description: AppStrings.engagingCommunityDesc,
                               status: TimelineStatus.current,
                               delay: 500,
-                              onAction: () => context.push('/lesson'),
+                              onAction: () => context.push(AppRoutes.lesson),
                             ),
                             const SizedBox(height: 24),
                             _buildTimelineItem(
@@ -340,9 +364,9 @@ class LearningPathScreen extends StatelessWidget {
                       ? Theme.of(context).cardColor
                       : (status == TimelineStatus.locked
                             ? Theme.of(context)
-                                .colorScheme
-                                .surfaceContainerHighest
-                                .withValues(alpha: 0.5)
+                                  .colorScheme
+                                  .surfaceContainerHighest
+                                  .withValues(alpha: 0.5)
                             : Theme.of(context).cardColor),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
@@ -472,3 +496,18 @@ class LearningPathScreen extends StatelessWidget {
 }
 
 enum TimelineStatus { completed, current, locked }
+
+/// Optional copy for [LearningPathScreen]; see [LearningPathScreen.content].
+class LearningPathContent {
+  const LearningPathContent({
+    this.headerImageUrl,
+    this.trackLabel,
+    this.headline,
+    this.description,
+  });
+
+  final String? headerImageUrl;
+  final String? trackLabel;
+  final String? headline;
+  final String? description;
+}

@@ -3,7 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Configuration for developer support.
-const String _developerWhatsAppNumber = '201000000000'; // Replace with actual number
+const String _developerWhatsAppNumber =
+    '201000000000'; // Replace with actual number
 
 /// A utility class for handling and presenting errors to the user in a friendly way.
 class ErrorHandler {
@@ -43,7 +44,11 @@ class ErrorHandler {
               // Header
               Row(
                 children: [
-                  const Icon(Icons.warning_rounded, color: Colors.amber, size: 32),
+                  const Icon(
+                    Icons.warning_rounded,
+                    color: Colors.amber,
+                    size: 32,
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
@@ -57,13 +62,15 @@ class ErrorHandler {
                 ],
               ),
               const SizedBox(height: 12),
-              
+
               // Subtitle
               Text(
                 'يمكنك نسخ تفاصيل الخطأ أو إرسالها مباشرة لفريق الدعم الفني لمساعدتك.',
                 style: TextStyle(
                   fontSize: 14,
-                  color: Theme.of(ctx).textTheme.bodyMedium?.color?.withValues(alpha: 0.8),
+                  color: Theme.of(
+                    ctx,
+                  ).textTheme.bodyMedium?.color?.withValues(alpha: 0.8),
                 ),
               ),
               const SizedBox(height: 20),
@@ -145,13 +152,21 @@ class ErrorHandler {
                           }
                         }
                       },
-                      icon: const Icon(Icons.support_agent_rounded, color: Colors.white),
+                      icon: const Icon(
+                        Icons.support_agent_rounded,
+                        color: Colors.white,
+                      ),
                       label: const Text(
                         'إرسال للدعم',
-                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF25D366), // WhatsApp Green
+                        backgroundColor: const Color(
+                          0xFF25D366,
+                        ), // WhatsApp Green
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),

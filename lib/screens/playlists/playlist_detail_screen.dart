@@ -5,11 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:youtube_player_flutter/youtube_player_flutter.dart';
 
 import '../../constants/app_strings.dart';
 import '../../models/playlist_model.dart';
+import '../../widgets/youtube_player_lifecycle.dart';
 
 /// Displays all videos in a [PlaylistModel].
 ///
@@ -50,6 +50,15 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
   Widget build(BuildContext context) {
     final playlist = widget.playlist;
     final theme = Theme.of(context);
+    if (playlist.videos.isEmpty) {
+      return Scaffold(
+        appBar: AppBar(
+          leading: BackButton(onPressed: () => context.pop()),
+          title: Text(playlist.playlistTitle),
+        ),
+        body: const Center(child: Text(AppStrings.noVideosInPlaylist)),
+      );
+    }
     final currentVideo = playlist.videos[_selectedIndex];
 
     return Scaffold(
@@ -61,10 +70,10 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
             // ValueKey forces Flutter to destroy + remount _YoutubePlayerView
             // when the selected video changes, safely disposing the old
             // controller via its own dispose() before a new one is created.
-            _YoutubePlayerView(
-              key: ValueKey(currentVideo.videoId),
-              videoId: currentVideo.videoId,
-            ),
+            if (currentVideo.videoId.isEmpty)
+              const _UnavailablePlayer()
+            else
+              _YoutubePlayerView(videoId: currentVideo.videoId),
 
             // ── Playlist header ─────────────────────────────────────────────
             _PlaylistHeader(
@@ -111,10 +120,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
 ///   - Buffering overlay: spinner shown while the video is buffering.
 ///   - Double-tap seek: tap left half → -10 s, tap right half → +10 s.
 class _YoutubePlayerView extends StatefulWidget {
-  const _YoutubePlayerView({
-    super.key,
-    required this.videoId,
-  });
+  const _YoutubePlayerView({required this.videoId});
 
   final String videoId;
 
@@ -123,8 +129,12 @@ class _YoutubePlayerView extends StatefulWidget {
 }
 
 class _YoutubePlayerViewState extends State<_YoutubePlayerView>
-    with WidgetsBindingObserver {
-  late YoutubePlayerController _controller;
+    with WidgetsBindingObserver, YoutubePlayerLifecycle<_YoutubePlayerView> {
+  late final YoutubePlayerController _controller;
+  Timer? _overlayTimer;
+
+  @override
+  YoutubePlayerController get playerController => _controller;
 
   // Tracks the current playback position for seek calculations.
   // Updated via a videoStateStream subscription to avoid accessing
@@ -139,7 +149,6 @@ class _YoutubePlayerViewState extends State<_YoutubePlayerView>
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     _controller = YoutubePlayerController.fromVideoId(
       videoId: widget.videoId,
       autoPlay: true,
@@ -155,36 +164,21 @@ class _YoutubePlayerViewState extends State<_YoutubePlayerView>
     _positionSub = _controller.videoStateStream.listen((state) {
       _currentPosition = state.position;
     });
-    // Enable wakelock as soon as the player is created (autoPlay: true).
-    WakelockPlus.enable();
+    initializePlayerLifecycle();
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Pause playback and release wakelock when the app goes to background.
-    if (state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.paused) {
-      _controller.pauseVideo();
-      WakelockPlus.disable();
-    } else if (state == AppLifecycleState.resumed) {
-      // Re-enable wakelock when the app returns to foreground (only if playing).
-      if (_controller.value.playerState == PlayerState.playing) {
-        WakelockPlus.enable();
-      }
+  void didUpdateWidget(covariant _YoutubePlayerView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.videoId != widget.videoId) {
+      unawaited(loadPlayerVideo(widget.videoId));
     }
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _positionSub.cancel();
-    _controller.close();
-    WakelockPlus.disable();
-    // Restore portrait orientation in case the user left while in landscape.
-    SystemChrome.setPreferredOrientations([
-      DeviceOrientation.portraitUp,
-      DeviceOrientation.portraitDown,
-    ]);
+    unawaited(_positionSub.cancel());
+    _overlayTimer?.cancel();
     super.dispose();
   }
 
@@ -194,8 +188,7 @@ class _YoutubePlayerViewState extends State<_YoutubePlayerView>
     final duration = _controller.metadata.duration;
     final position = _currentPosition;
     final maxSecs = duration.inSeconds > 0 ? duration.inSeconds : 3600;
-    final newSecs =
-        (position.inSeconds + seconds).clamp(0, maxSecs).toDouble();
+    final newSecs = (position.inSeconds + seconds).clamp(0, maxSecs).toDouble();
     _controller.seekTo(seconds: newSecs, allowSeekAhead: true);
   }
 
@@ -220,13 +213,13 @@ class _YoutubePlayerViewState extends State<_YoutubePlayerView>
         _showForwardOverlay = true;
       }
     });
-    Future.delayed(const Duration(milliseconds: 600), () {
-      if (mounted) {
-        setState(() {
-          _showRewindOverlay = false;
-          _showForwardOverlay = false;
-        });
-      }
+    _overlayTimer?.cancel();
+    _overlayTimer = Timer(const Duration(milliseconds: 600), () {
+      if (!mounted) return;
+      setState(() {
+        _showRewindOverlay = false;
+        _showForwardOverlay = false;
+      });
     });
   }
 
@@ -240,16 +233,15 @@ class _YoutubePlayerViewState extends State<_YoutubePlayerView>
       child: Stack(
         children: [
           // ── 1. Core YouTube player ────────────────────────────────────────
-          Positioned.fill(
-            child: YoutubePlayer(controller: _controller),
-          ),
+          Positioned.fill(child: YoutubePlayer(controller: _controller)),
 
           // ── 2. Buffering spinner ──────────────────────────────────────────
           StreamBuilder<YoutubePlayerValue>(
             stream: _controller.stream,
             builder: (context, snapshot) {
               final state = snapshot.data?.playerState;
-              final isBuffering = state == PlayerState.buffering ||
+              final isBuffering =
+                  state == PlayerState.buffering ||
                   state == PlayerState.unStarted;
               if (!isBuffering) return const SizedBox.shrink();
               return const Positioned.fill(
@@ -309,6 +301,31 @@ class _YoutubePlayerViewState extends State<_YoutubePlayerView>
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _UnavailablePlayer extends StatelessWidget {
+  const _UnavailablePlayer();
+
+  @override
+  Widget build(BuildContext context) {
+    return const SizedBox(
+      height: 220,
+      width: double.infinity,
+      child: ColoredBox(
+        color: Colors.black,
+        child: Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text(
+              AppStrings.videoUnavailable,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -448,11 +465,7 @@ class _Chip extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(
-          icon,
-          size: 14,
-          color: Theme.of(context).colorScheme.primary,
-        ),
+        Icon(icon, size: 14, color: Theme.of(context).colorScheme.primary),
         const SizedBox(width: 4),
         Text(
           label,
@@ -535,23 +548,27 @@ class _VideoTile extends StatelessWidget {
                         Icon(
                           Icons.access_time_rounded,
                           size: 13,
-                          color: theme.colorScheme.onSurface
-                              .withValues(alpha: 0.5),
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.5,
+                          ),
                         ),
                         const SizedBox(width: 4),
                         Text(
                           video.formattedDuration,
                           style: TextStyle(
                             fontSize: 12,
-                            color: theme.colorScheme.onSurface
-                                .withValues(alpha: 0.5),
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.5,
+                            ),
                           ),
                         ),
                         if (isSelected) ...[
                           const SizedBox(width: 8),
                           Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 2),
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
                             decoration: BoxDecoration(
                               color: primary,
                               borderRadius: BorderRadius.circular(4),
@@ -595,8 +612,7 @@ class _Thumbnail extends StatelessWidget {
   final int index;
 
   /// YouTube's standard thumbnail URL pattern.
-  String get _thumbUrl =>
-      'https://img.youtube.com/vi/$videoId/mqdefault.jpg';
+  String get _thumbUrl => 'https://img.youtube.com/vi/$videoId/mqdefault.jpg';
 
   @override
   Widget build(BuildContext context) {
@@ -649,21 +665,21 @@ class _Thumbnail extends StatelessWidget {
   }
 
   Widget _fallback(BuildContext context) => Container(
-        width: 100,
-        height: 60,
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(8),
+    width: 100,
+    height: 60,
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Center(
+      child: Text(
+        '${index + 1}',
+        style: TextStyle(
+          fontSize: 20,
+          fontWeight: FontWeight.bold,
+          color: Theme.of(context).colorScheme.primary,
         ),
-        child: Center(
-          child: Text(
-            '${index + 1}',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              color: Theme.of(context).colorScheme.primary,
-            ),
-          ),
-        ),
-      );
+      ),
+    ),
+  );
 }

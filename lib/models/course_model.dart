@@ -2,11 +2,7 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter/material.dart';
 
 /// Represents the enrolment / progress state of a course for a student.
-enum CourseStatus {
-  inProgress,
-  notStarted,
-  locked,
-}
+enum CourseStatus { inProgress, notStarted, locked }
 
 /// Domain model for a single course / subject.
 ///
@@ -21,7 +17,7 @@ class CourseModel extends Equatable {
   /// e.g. `'3rd_secondary'`, `'1st_prep'`.
   final String grade;
 
-  final double progress;          // 0.0 – 1.0
+  final double progress; // 0.0 – 1.0
   final CourseStatus status;
   final int totalLessons;
   final int completedLessons;

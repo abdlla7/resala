@@ -76,12 +76,14 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
       _showError(context, AppStrings.centerValidationError);
       return;
     }
-    context.read<AuthBloc>().add(CompleteProfileSubmitted(
-          name: _nameController.text.trim(),
-          phone: phone,
-          grade: _selectedGrade!,
-          centerName: _selectedCenter!,
-        ));
+    context.read<AuthBloc>().add(
+      CompleteProfileSubmitted(
+        name: _nameController.text.trim(),
+        phone: phone,
+        grade: _selectedGrade!,
+        centerName: _selectedCenter!,
+      ),
+    );
   }
 
   void _showError(BuildContext context, String message) {
@@ -117,8 +119,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
           return _SiblingPickerPage(
             students: state.students,
             onSelect: (docId) => _selectStudent(context, docId),
-            onNewStudent: () =>
-                _goToNewStudentForm(context, state.phone),
+            onNewStudent: () => _goToNewStudentForm(context, state.phone),
           );
         }
 
@@ -151,10 +152,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _PhoneSearchPage extends StatelessWidget {
-  const _PhoneSearchPage({
-    required this.controller,
-    required this.onSearch,
-  });
+  const _PhoneSearchPage({required this.controller, required this.onSearch});
 
   final TextEditingController controller;
   final VoidCallback onSearch;
@@ -174,10 +172,9 @@ class _PhoneSearchPage extends StatelessWidget {
                   width: 72,
                   height: 72,
                   decoration: BoxDecoration(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .primary
-                        .withValues(alpha: 0.12),
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.primary.withValues(alpha: 0.12),
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
@@ -208,10 +205,9 @@ class _PhoneSearchPage extends StatelessWidget {
                   AppStrings.phoneSearchHint,
                   style: TextStyle(
                     fontSize: 14,
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurface
-                        .withValues(alpha: 0.6),
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.onSurface.withValues(alpha: 0.6),
                     height: 1.5,
                   ),
                   textAlign: TextAlign.center,
@@ -244,7 +240,9 @@ class _PhoneSearchPage extends StatelessWidget {
                     label: Text(
                       AppStrings.searchButton,
                       style: GoogleFonts.lexend(
-                          fontSize: 16, fontWeight: FontWeight.w600),
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     onPressed: onSearch,
                   ),
@@ -301,10 +299,9 @@ class _SiblingPickerPage extends StatelessWidget {
                   AppStrings.siblingPickerSubtitle,
                   style: TextStyle(
                     fontSize: 14,
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurface
-                        .withValues(alpha: 0.65),
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.onSurface.withValues(alpha: 0.65),
                     height: 1.6,
                   ),
                 ),
@@ -316,7 +313,8 @@ class _SiblingPickerPage extends StatelessWidget {
               child: ListView.separated(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                 itemCount: students.length,
-                separatorBuilder: (context, index) => const SizedBox(height: 10),
+                separatorBuilder: (context, index) =>
+                    const SizedBox(height: 10),
                 itemBuilder: (context, index) {
                   final student = students[index];
                   return FadeInUp(
@@ -343,7 +341,9 @@ class _SiblingPickerPage extends StatelessWidget {
                     label: Text(
                       AppStrings.imANewStudent,
                       style: GoogleFonts.lexend(
-                          fontSize: 15, fontWeight: FontWeight.w600),
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     onPressed: onNewStudent,
                   ),
@@ -375,9 +375,7 @@ class _StudentCard extends StatelessWidget {
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: BorderSide(
-          color: colorScheme.outline.withValues(alpha: 0.25),
-        ),
+        side: BorderSide(color: colorScheme.outline.withValues(alpha: 0.25)),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -386,8 +384,7 @@ class _StudentCard extends StatelessWidget {
             // Avatar
             CircleAvatar(
               radius: 26,
-              backgroundColor:
-                  colorScheme.primary.withValues(alpha: 0.12),
+              backgroundColor: colorScheme.primary.withValues(alpha: 0.12),
               child: Text(
                 initials,
                 style: TextStyle(
@@ -418,10 +415,7 @@ class _StudentCard extends StatelessWidget {
                     spacing: 6,
                     runSpacing: 4,
                     children: [
-                      _InfoChip(
-                        icon: Icons.school_outlined,
-                        label: gradeName,
-                      ),
+                      _InfoChip(icon: Icons.school_outlined, label: gradeName),
                       _InfoChip(
                         icon: Icons.location_on_outlined,
                         label: student.centerName,
@@ -438,7 +432,9 @@ class _StudentCard extends StatelessWidget {
               onPressed: onSelect,
               style: FilledButton.styleFrom(
                 padding: const EdgeInsets.symmetric(
-                    horizontal: 16, vertical: 10),
+                  horizontal: 16,
+                  vertical: 10,
+                ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
                 ),
@@ -475,10 +471,9 @@ class _InfoChip extends StatelessWidget {
           label,
           style: TextStyle(
             fontSize: 12,
-            color: Theme.of(context)
-                .colorScheme
-                .onSurface
-                .withValues(alpha: 0.65),
+            color: Theme.of(
+              context,
+            ).colorScheme.onSurface.withValues(alpha: 0.65),
           ),
         ),
       ],
@@ -529,10 +524,9 @@ class _NewStudentFormPage extends StatelessWidget {
                       width: 72,
                       height: 72,
                       decoration: BoxDecoration(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .primary
-                            .withValues(alpha: 0.12),
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.primary.withValues(alpha: 0.12),
                         shape: BoxShape.circle,
                       ),
                       child: Icon(
@@ -565,10 +559,9 @@ class _NewStudentFormPage extends StatelessWidget {
                       AppStrings.newStudentSubtitle,
                       style: TextStyle(
                         fontSize: 14,
-                        color: Theme.of(context)
-                            .colorScheme
-                            .onSurface
-                            .withValues(alpha: 0.6),
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.onSurface.withValues(alpha: 0.6),
                       ),
                       textAlign: TextAlign.center,
                     ),
@@ -580,7 +573,7 @@ class _NewStudentFormPage extends StatelessWidget {
                 FadeInUp(
                   delay: const Duration(milliseconds: 180),
                   child: _OutlinedField(
-                    controller: TextEditingController(text: phone),
+                    initialValue: phone,
                     label: AppStrings.phoneNumberLabel,
                     hint: '',
                     prefixIcon: Icons.phone_outlined,
@@ -597,10 +590,9 @@ class _NewStudentFormPage extends StatelessWidget {
                     label: AppStrings.fullName,
                     hint: AppStrings.namePlaceholder,
                     prefixIcon: Icons.badge_outlined,
-                    validator: (v) =>
-                        (v == null || v.trim().isEmpty)
-                            ? AppStrings.fillAllFields
-                            : null,
+                    validator: (v) => (v == null || v.trim().isEmpty)
+                        ? AppStrings.fillAllFields
+                        : null,
                   ),
                 ),
                 const SizedBox(height: 18),
@@ -659,7 +651,8 @@ class _NewStudentFormPage extends StatelessWidget {
 /// Styled outlined text field used across phases.
 class _OutlinedField extends StatelessWidget {
   const _OutlinedField({
-    required this.controller,
+    this.controller,
+    this.initialValue,
     required this.label,
     required this.hint,
     required this.prefixIcon,
@@ -669,7 +662,8 @@ class _OutlinedField extends StatelessWidget {
     this.readOnly = false,
   });
 
-  final TextEditingController controller;
+  final TextEditingController? controller;
+  final String? initialValue;
   final String label;
   final String hint;
   final IconData prefixIcon;
@@ -682,6 +676,7 @@ class _OutlinedField extends StatelessWidget {
   Widget build(BuildContext context) {
     return TextFormField(
       controller: controller,
+      initialValue: initialValue,
       keyboardType: keyboardType,
       inputFormatters: inputFormatters,
       readOnly: readOnly,
@@ -693,10 +688,9 @@ class _OutlinedField extends StatelessWidget {
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         filled: true,
         fillColor: readOnly
-            ? Theme.of(context)
-                .colorScheme
-                .surfaceContainerHighest
-                .withValues(alpha: 0.4)
+            ? Theme.of(
+                context,
+              ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.4)
             : Theme.of(context).cardColor,
       ),
     );
@@ -733,10 +727,9 @@ class _GradeDropdown extends StatelessWidget {
             border: Border.all(
               color: value != null
                   ? Theme.of(context).colorScheme.primary
-                  : Theme.of(context)
-                      .colorScheme
-                      .outline
-                      .withValues(alpha: 0.5),
+                  : Theme.of(
+                      context,
+                    ).colorScheme.outline.withValues(alpha: 0.5),
               width: value != null ? 2 : 1,
             ),
           ),
@@ -749,10 +742,9 @@ class _GradeDropdown extends StatelessWidget {
                 child: Text(
                   AppStrings.selectGrade,
                   style: TextStyle(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurface
-                        .withValues(alpha: 0.4),
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.onSurface.withValues(alpha: 0.4),
                   ),
                 ),
               ),
@@ -809,8 +801,7 @@ class _CenterChips extends StatelessWidget {
               onSelected: (picked) {
                 if (picked) onChanged(center);
               },
-              selectedColor:
-                  colorScheme.primary.withValues(alpha: 0.15),
+              selectedColor: colorScheme.primary.withValues(alpha: 0.15),
               checkmarkColor: colorScheme.primary,
               side: BorderSide(
                 color: isSelected
@@ -820,11 +811,8 @@ class _CenterChips extends StatelessWidget {
               ),
               labelStyle: TextStyle(
                 fontSize: 13,
-                color: isSelected
-                    ? colorScheme.primary
-                    : colorScheme.onSurface,
-                fontWeight:
-                    isSelected ? FontWeight.bold : FontWeight.normal,
+                color: isSelected ? colorScheme.primary : colorScheme.onSurface,
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
               ),
             );
           }).toList(),

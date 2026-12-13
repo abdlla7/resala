@@ -19,9 +19,11 @@ migrate_working_dir/
 .idea/
 
 # The .vscode folder contains launch configuration and tasks you configure in
-# VS Code which you may wish to be included in version control, so this line
-# is commented out by default.
-#.vscode/
+# VS Code which you may wish to be included in version control.
+.vscode/
+
+# Local presentation generation scripts and Playwright node_modules
+tool/
 
 # Flutter/Dart/Pub related
 **/doc/api/
@@ -43,3 +45,15 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# ── Sensitive / Secret files — NEVER commit these ─────────────────────────────
+# Release keystore (contains private signing key)
+*.jks
+*.keystore
+# Keystore credentials file
+android/key.properties
+# Firebase config (contains project API keys — managed via Firebase Console)
+android/app/google-services.json
+ios/Runner/GoogleService-Info.plist
+# Exported release builds
+exported_builds/

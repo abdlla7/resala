@@ -39,12 +39,12 @@ class StudentEntity extends Equatable {
   /// Converts this entity to a Firestore-compatible map.
   /// Do NOT include [id] — Firestore manages the document ID externally.
   Map<String, dynamic> toMap() => {
-        'name': name,
-        'phone': phone,
-        'grade': grade,
-        'center_name': centerName,
-        'linked_uids': linkedUids,
-      };
+    'name': name,
+    'phone': phone,
+    'grade': grade,
+    'center_name': centerName,
+    'linked_uids': linkedUids,
+  };
 
   factory StudentEntity.fromMap(Map<String, dynamic> data, String id) {
     return StudentEntity(
@@ -53,8 +53,9 @@ class StudentEntity extends Equatable {
       phone: data['phone'] as String? ?? '',
       grade: data['grade'] as String? ?? '',
       centerName: data['center_name'] as String? ?? '',
-      linkedUids:
-          List<String>.from(data['linked_uids'] as List? ?? const <dynamic>[]),
+      linkedUids: List<String>.from(
+        data['linked_uids'] as List? ?? const <dynamic>[],
+      ),
     );
   }
 

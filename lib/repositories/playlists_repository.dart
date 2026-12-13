@@ -4,84 +4,46 @@ import 'package:flutter/services.dart';
 
 import '../models/playlist_model.dart';
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Abstract interface
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// Contract for fetching playlists.
-///
-/// Swap [LocalPlaylistsRepository] for a network or Firestore implementation
-/// without touching any BLoC or UI code.
-abstract class PlaylistsRepository {
-  /// Returns every playlist whose [PlaylistModel.grade] matches [grade].
+abstract interface class PlaylistsRepository {
   Future<List<PlaylistModel>> getPlaylistsByGrade(String grade);
 
-  /// Returns the complete, unfiltered catalogue.
   Future<List<PlaylistModel>> getAllPlaylists();
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Local JSON-asset implementation
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// Loads playlists from the bundled [_assetPath] JSON file and filters
-/// by grade in memory.
-///
-/// Results are cached after the first load so subsequent calls are instant.
-///
-/// TODO: Replace with a network/Firestore implementation once the backend
-/// catalogue endpoint is available:
-///
-/// ```dart
-/// class FirestorePlaylistsRepository implements PlaylistsRepository {
-///   @override
-///   Future<List<PlaylistModel>> getPlaylistsByGrade(String grade) async {
-///     final snap = await FirebaseFirestore.instance
-///         .collection('playlists')
-///         .where('grade', isEqualTo: grade)
-///         .get();
-///     return snap.docs
-///         .map((d) => PlaylistModel.fromJson(d.data()))
-///         .toList();
-///   }
-///
-///   @override
-///   Future<List<PlaylistModel>> getAllPlaylists() async {
-///     final snap = await FirebaseFirestore.instance
-///         .collection('playlists')
-///         .get();
-///     return snap.docs
-///         .map((d) => PlaylistModel.fromJson(d.data()))
-///         .toList();
-///   }
-/// }
-/// ```
 class LocalPlaylistsRepository implements PlaylistsRepository {
-  static const String _assetPath = 'assets/data/playlists.json';
+  LocalPlaylistsRepository({AssetBundle? assetBundle})
+    : _assetBundle = assetBundle ?? rootBundle;
 
-  List<PlaylistModel>? _cache;
+  static const _assetPath = 'assets/data/playlists.json';
 
-  /// Loads and parses [_assetPath] once, then serves from [_cache].
-  Future<List<PlaylistModel>> _load() async {
-    if (_cache != null) return _cache!;
+  final AssetBundle _assetBundle;
+  Future<List<PlaylistModel>>? _cache;
 
-    final jsonString = await rootBundle.loadString(_assetPath);
-    // Top-level structure is an array with one object: [{"playlists": [...]}]
-    final topList = jsonDecode(jsonString) as List<dynamic>;
-    final wrapper = topList.first as Map<String, dynamic>;
-    final rawPlaylists = wrapper['playlists'] as List<dynamic>;
+  Future<List<PlaylistModel>> _load() => _cache ??= _loadAsset();
 
-    _cache = rawPlaylists
-        .map((e) => PlaylistModel.fromJson(e as Map<String, dynamic>))
-        .toList();
-
-    return _cache!;
+  Future<List<PlaylistModel>> _loadAsset() async {
+    try {
+      final jsonString = await _assetBundle.loadString(_assetPath);
+      final topList = jsonDecode(jsonString) as List<dynamic>;
+      final wrapper = topList.first as Map<String, dynamic>;
+      final rawPlaylists = wrapper['playlists'] as List<dynamic>;
+      return List.unmodifiable(
+        rawPlaylists.map(
+          (value) => PlaylistModel.fromJson(value as Map<String, dynamic>),
+        ),
+      );
+    } catch (_) {
+      _cache = null;
+      rethrow;
+    }
   }
 
   @override
   Future<List<PlaylistModel>> getPlaylistsByGrade(String grade) async {
-    final all = await _load();
-    return all.where((p) => p.grade == grade).toList();
+    final playlists = await _load();
+    return playlists
+        .where((playlist) => playlist.grade == grade)
+        .toList(growable: false);
   }
 
   @override

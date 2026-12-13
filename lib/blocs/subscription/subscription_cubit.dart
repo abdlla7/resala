@@ -1,32 +1,20 @@
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../models/user_entity.dart';
-import '../../services/firestore_service.dart';
 import '../../constants/app_strings.dart';
+import '../../models/user_entity.dart';
+import '../../repositories/subscription_repository.dart';
 
 part 'subscription_state.dart';
 
-/// Manages scratch-code redemption and subscription status.
-///
-/// Depends only on [FirestoreService] and [UserEntity]; no Firebase imports
-/// here so the cubit is fully unit-testable.
 class SubscriptionCubit extends Cubit<SubscriptionState> {
-  SubscriptionCubit({
-    required FirestoreService firestoreService,
-  })  : _firestoreService = firestoreService,
-        super(const SubscriptionInitial());
+  SubscriptionCubit({required SubscriptionRepository repository})
+    : _repository = repository,
+      super(const SubscriptionInitial());
 
-  final FirestoreService _firestoreService;
+  final SubscriptionRepository _repository;
 
-  // ── Public methods ────────────────────────────────────────────────────────
-
-  /// Evaluates the subscription from a [UserEntity] that has already been
-  /// loaded by [AuthBloc] — no extra Firestore read needed.
   void checkSubscriptionStatus(UserEntity user) {
-    // hasActiveSubscription already guarantees subscriptionEndDate is non-null
-    // and in the future. We capture it into a local variable so the type system
-    // sees a non-nullable DateTime without a forced-unwrap bang operator.
     final endDate = user.subscriptionEndDate;
     if (user.hasActiveSubscription && endDate != null) {
       emit(SubscriptionActive(expiryDate: endDate));
@@ -35,49 +23,52 @@ class SubscriptionCubit extends Cubit<SubscriptionState> {
     }
   }
 
-  /// Attempts to redeem [code] on behalf of [user].
-  ///
-  /// Emits [SubscriptionLoading] → [SubscriptionActive] on success, or
-  /// [SubscriptionFailure] with a localised message on any error.
   Future<void> redeemCode({
     required UserEntity user,
     required String code,
   }) async {
+    if (state is SubscriptionLoading) return;
     if (code.trim().isEmpty) {
       emit(SubscriptionFailure(AppStrings.enterScratchCode));
+      emit(_statusFor(user));
       return;
     }
 
     emit(const SubscriptionLoading());
-
     try {
-      final updatedUser = await _firestoreService.redeemCode(
+      final updatedUser = await _repository.redeemCode(
         uid: user.uid,
         code: code,
       );
-
-      // Guard against a partial Firestore write where subscriptionEndDate was
-      // not populated; treat that as a transaction failure rather than crashing.
       final endDate = updatedUser.subscriptionEndDate;
       if (endDate == null) {
         emit(SubscriptionFailure(AppStrings.redemptionTransactionFailed));
+        emit(_statusFor(user));
         return;
       }
-
       emit(SubscriptionActive(expiryDate: endDate));
-    } on RedemptionException catch (e) {
-      switch (e.failure) {
-        case RedemptionFailure.invalidCode:
-        case RedemptionFailure.alreadyRedeemed:
-          emit(SubscriptionFailure(AppStrings.invalidOrUsedCode));
-        case RedemptionFailure.transactionFailed:
-          emit(SubscriptionFailure(AppStrings.redemptionTransactionFailed));
-      }
+    } on RedemptionException catch (error) {
+      final message = switch (error.failure) {
+        RedemptionFailure.invalidCode ||
+        RedemptionFailure.alreadyRedeemed => AppStrings.invalidOrUsedCode,
+        RedemptionFailure.transactionFailed =>
+          AppStrings.redemptionTransactionFailed,
+      };
+      emit(SubscriptionFailure(message));
+      emit(_statusFor(user));
     } catch (_) {
-      emit(SubscriptionFailure(AppStrings.errorOccurred));
+      emit(const SubscriptionFailure(AppStrings.errorOccurred));
+      emit(_statusFor(user));
     }
   }
 
-  /// Resets to initial state (e.g. after sign-out).
+  SubscriptionState _statusFor(UserEntity user) {
+    final endDate = user.subscriptionEndDate;
+    if (user.hasActiveSubscription && endDate != null) {
+      return SubscriptionActive(expiryDate: endDate);
+    }
+    return const SubscriptionExpired();
+  }
+
   void reset() => emit(const SubscriptionInitial());
 }

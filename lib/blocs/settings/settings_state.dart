@@ -48,6 +48,10 @@ class SettingsState extends Equatable {
   }
 
   @override
-  List<Object?> get props =>
-      [themeType, brightness, notificationsEnabled, downloadOfflineEnabled];
+  List<Object?> get props => [
+    themeType,
+    brightness,
+    notificationsEnabled,
+    downloadOfflineEnabled,
+  ];
 }

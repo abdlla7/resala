@@ -1,10 +1,19 @@
+import 'dart:async';
+
 import 'package:animate_do/animate_do.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../router/app_routes.dart';
+
 class QuizScreen extends StatefulWidget {
-  const QuizScreen({super.key});
+  const QuizScreen({super.key, this.title, this.questions});
+
+  /// Optional overrides used by the presentation/demo entrypoint so the screen
+  /// can be captured with on-brand questions. Production omits them.
+  final String? title;
+  final List<QuizQuestion>? questions;
 
   @override
   State<QuizScreen> createState() => _QuizScreenState();
@@ -15,8 +24,9 @@ class _QuizScreenState extends State<QuizScreen> {
   int _score = 0;
   int? _selectedAnswerIndex;
   bool _isAnswered = false;
+  Timer? _advanceTimer;
 
-  final List<QuizQuestion> _questions = [
+  static const _defaultQuestions = <QuizQuestion>[
     QuizQuestion(
       question: '1. الهدف الأساسي للجنة المعارض هو؟',
       options: [
@@ -114,6 +124,9 @@ class _QuizScreenState extends State<QuizScreen> {
     ),
   ];
 
+  List<QuizQuestion> get _questions =>
+      widget.questions ?? _defaultQuestions;
+
   void _answerQuestion(int index) {
     if (_isAnswered) return;
 
@@ -125,11 +138,9 @@ class _QuizScreenState extends State<QuizScreen> {
       }
     });
 
-    // Auto move to next question after delay
-    Future.delayed(const Duration(seconds: 1, milliseconds: 500), () {
-      if (mounted) {
-        _nextQuestion();
-      }
+    _advanceTimer?.cancel();
+    _advanceTimer = Timer(const Duration(seconds: 1, milliseconds: 500), () {
+      if (mounted) _nextQuestion();
     });
   }
 
@@ -154,6 +165,12 @@ class _QuizScreenState extends State<QuizScreen> {
   }
 
   @override
+  void dispose() {
+    _advanceTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
@@ -167,7 +184,7 @@ class _QuizScreenState extends State<QuizScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          'اختبار اللجان',
+          widget.title ?? 'اختبار اللجان',
           style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
         ),
         centerTitle: true,
@@ -348,9 +365,7 @@ class _QuizScreenState extends State<QuizScreen> {
                   child: ElevatedButton(
                     onPressed: () {
                       if (passed) {
-                        context.go(
-                          '/dashboard',
-                        ); // Go back to dashboard on success
+                        context.go(AppRoutes.dashboard);
                       } else {
                         setState(() {
                           _currentQuestionIndex = 0;
@@ -364,8 +379,7 @@ class _QuizScreenState extends State<QuizScreen> {
                       backgroundColor: passed
                           ? const Color(0xFF2BEE4B)
                           : theme.primaryColor,
-                      foregroundColor:
-                          passed ? Colors.black : Colors.white,
+                      foregroundColor: passed ? Colors.black : Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -393,7 +407,7 @@ class QuizQuestion {
   final List<String> options;
   final int correctAnswerIndex;
 
-  QuizQuestion({
+  const QuizQuestion({
     required this.question,
     required this.options,
     required this.correctAnswerIndex,

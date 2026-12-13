@@ -55,6 +55,11 @@ class AppStrings {
   static const String enterEmailPassword =
       'يرجى إدخال البريد الإلكتروني وكلمة المرور';
   static const String errorOccurred = 'حدث خطأ، يرجى المحاولة مرة أخرى.';
+  static const String unexpectedErrorTitle = 'حدث خطأ غير متوقع';
+  static const String errorDetailsTitle = 'تفاصيل الخطأ';
+  static const String viewErrorDetails = 'عرض تفاصيل الخطأ';
+  static const String noVideosInPlaylist = 'لا توجد فيديوهات في هذه القائمة.';
+  static const String videoUnavailable = 'هذا الفيديو غير متاح حالياً.';
   static const String userNotFound = 'لم يتم العثور على حساب بهذا البريد.';
   static const String wrongPassword = 'كلمة المرور غير صحيحة.';
   static const String invalidEmail = 'عنوان البريد الإلكتروني غير صالح.';
@@ -201,8 +206,7 @@ class AppStrings {
   static const String redeemButton = 'تفعيل الكود';
   static const String codeRedeemedSuccess =
       'تم تفعيل الكود بنجاح! استمتع بالمحتوى 🎊';
-  static const String invalidOrUsedCode =
-      'كود غير صالح أو مستخدم من قبل';
+  static const String invalidOrUsedCode = 'كود غير صالح أو مستخدم من قبل';
   static const String redemptionTransactionFailed =
       'حدث خطأ أثناء التفعيل، حاول مجدداً';
 
@@ -210,6 +214,14 @@ class AppStrings {
   static const String enterPlatform = 'دخول إلى المنصة';
   static const String welcomeSubtitle =
       'أتقن موادك الدراسية وحقق تفوقك مع أفضل المعلمين';
+
+  // ── Legal / Privacy ──────────────────────────────────────────────────────
+  static const String privacyPolicy = 'سياسة الخصوصية';
+  static const String privacyPolicyUrl =
+      'https://sites.google.com/view/privacy-policy-elsherae';
+  static const String legalSection = 'قانوني';
+  static const String agreeToTermsPrefix = 'بتسجيل دخولك، أنت توافق على ';
+  static const String agreeToTermsSuffix = ' الخاصة بنا.';
 
   // ── Complete-profile — phone search (Phase 1) ─────────────────────────────
   static const String phoneNumberLabel = 'رقم هاتف الطالب';
@@ -243,5 +255,4 @@ class AppStrings {
 
   /// Returns a formatted center display string for student cards.
   static String centerDisplay(String center) => 'السنتر: \$center';
-
 }
